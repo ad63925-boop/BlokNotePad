@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Блокнот — Многовкладочный редактор</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div class="mobile-backdrop" id="mobileBackdrop"></div>
+
+    <!-- Левая боковая панель -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <span class="sidebar-brand-title">Блокнот</span>
+        <button class="sidebar-close-mobile" id="closeSidebarBtn" title="Свернуть панель" aria-label="Свернуть панель">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="sidebar-col-header">
+        <div class="sidebar-search-box">
+          <input type="text" class="sidebar-filter-input" id="tabFilterInput" placeholder="Поиск..." title="Поиск по названию и тексту вкладок" />
+          <button type="button" class="sidebar-search-clear" id="clearSearchBtn" title="Очистить поиск" aria-label="Очистить поиск">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-tabs-scroll" id="sidebarTabsList"></div>
+      <div class="sidebar-footer-tools" id="lastSavedInfo" title="Последнее сохранение блокнота">
+        Последнее сохранение: нет данных
+      </div>
+    </aside>
+
+    <!-- Правая рабочая область -->
+    <main class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="mobile-menu-btn" id="openSidebarBtn" title="Открыть список вкладок" aria-label="Открыть список вкладок">
+            <i class="fa-solid fa-bars"></i>
+          </button>
+
+          <div class="active-tab-card">
+            <i class="fa-regular fa-floppy-disk"></i>
+            <input type="text" class="tab-title-input" id="activeTabTitleInput" value="Вкладка" title="Редактировать название текущей вкладки" />
+            <button class="tab-close-btn" id="closeActiveTabBtn" title="Закрыть вкладку" aria-label="Закрыть вкладку">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+
+          <button class="topbar-plus-btn" id="topbarAddTabBtn" title="Новая вкладка" aria-label="Новая вкладка">+</button>
+        </div>
+
+        <div class="topbar-right">
+          <button class="save-btn" id="manualSaveBtn" title="Сохранить изменения (Ctrl + S)" aria-label="Сохранить изменения">
+            <i class="fa-solid fa-floppy-disk"></i> Сохранить
+          </button>
+          <button class="icon-action-btn" id="insertAnchorBtn" title="Вставить якорную ссылку на вкладку (@)" aria-label="Вставить якорную ссылку">
+            <i class="fa-solid fa-at"></i>
+          </button>
+          <button class="icon-action-btn" id="themeToggleBtn" title="Переключить светлую/тёмную тему" aria-label="Переключить тему">
+            <i class="fa-solid fa-moon" id="themeIcon"></i>
+          </button>
+          <button class="icon-action-btn" id="settingsToggleBtn" title="Открыть настройки" aria-label="Открыть настройки" aria-pressed="false">
+            <i class="fa-solid fa-gear"></i>
+          </button>
+        </div>
+      </header>
+
+      <div class="editor-wrapper" id="editorWrapper">
+        <section class="settings-panel" id="settingsPanel" aria-label="Настройки" hidden>
+          <h1>Настройки</h1>
+          <section class="settings-group" aria-labelledby="fontSizeLabel">
+            <h2 id="fontSizeLabel">Размер текста</h2>
+            <div class="font-size-control">
+              <button class="tool-btn font-size-btn" id="fontSizeDecreaseBtn" type="button" aria-label="Уменьшить размер текста">−</button>
+              <output id="fontSizeValue" aria-live="polite">15 px</output>
+              <button class="tool-btn font-size-btn" id="fontSizeIncreaseBtn" type="button" aria-label="Увеличить размер текста">+</button>
+            </div>
+          </section>
+          <section class="settings-group" aria-labelledby="appearanceLabel">
+            <h2 id="appearanceLabel">Оформление</h2>
+            <button class="tool-btn settings-action-btn" id="settingsThemeBtn" type="button">
+              <i class="fa-solid fa-circle-half-stroke"></i> Переключить тему
+            </button>
+          </section>
+          <section class="settings-group" aria-labelledby="filesLabel">
+            <h2 id="filesLabel">Импорт и экспорт</h2>
+            <div class="settings-file-actions">
+              <button class="tool-btn" id="exportJsonBtn" type="button" title="Экспорт всего блокнота в JSON">
+                <i class="fa-solid fa-file-export"></i> Экспорт JSON
+              </button>
+              <button class="tool-btn" id="importJsonBtn" type="button" title="Импорт всего блокнота из JSON">
+                <i class="fa-solid fa-file-import"></i> Импорт JSON
+              </button>
+              <button class="tool-btn" id="exportTxtBtn" type="button" title="Экспорт текущей вкладки в TXT">
+                <i class="fa-solid fa-download"></i> Экспорт TXT
+              </button>
+              <button class="tool-btn" id="importTxtBtn" type="button" title="Импорт TXT в новую вкладку">
+                <i class="fa-solid fa-upload"></i> Импорт TXT
+              </button>
+            </div>
+          </section>
+        </section>
+        <div class="editor-stage" id="editorStage">
+          <div class="current-line-highlight" id="currentLineHighlight"></div>
+          <div class="editor-backdrop" id="editorBackdrop" aria-hidden="true"></div>
+          <textarea
+            class="editor-textarea"
+            id="editorTextarea"
+            spellcheck="false"
+            placeholder="Введите текст... Напишите @ для выбора вкладки или вставьте ссылку на сайт."
+          ></textarea>
+        </div>
+      </div>
+
+      <footer class="statusbar">
+        <div class="status-save-indicator">
+          <span class="status-dot" id="statusDot"></span>
+          <span id="statusText">Все изменения сохранены</span>
+        </div>
+        <div id="cursorStats">Строка 1, столбец 1</div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Скрытые input для импорта файлов -->
+  <input type="file" id="jsonFileInput" accept=".json,application/json" hidden />
+  <input type="file" id="txtFileInput" accept=".txt,text/plain" hidden />
+
+  <!-- Всплывающая панель перехода по ссылке (URL или @вкладка) -->
+  <div class="link-action-bar" id="linkActionBar">
+    <span class="link-action-label" id="linkActionLabel"></span>
+    <button class="link-action-go" id="linkActionGoBtn" type="button">Перейти</button>
+  </div>
+
+  <!-- Выпадающий список автоподсказки при вводе @ -->
+  <div class="mention-popup" id="mentionPopup"></div>
+
+  <!-- Уведомления -->
+  <div class="toast-container" id="toastContainer"></div>
+
+
+  <script src="script.js"></script>
+</body>
+</html>
