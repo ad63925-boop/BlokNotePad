@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Блокнот — Многовкладочный редактор</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='11' y='6' width='42' height='52' rx='5' fill='%23f8f9fa' stroke='%230969da' stroke-width='4'/%3E%3Cpath d='M21 21h22M21 32h22M21 43h16' stroke='%230969da' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='11' y='6' width='42' height='52' rx='5' fill='%23f8f9fa' stroke='%230969da' stroke-width='4'/%3E%3Cpath d='M21 21h22M21 32h22M21 43h16' stroke='%230969da' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -27,9 +29,25 @@
             <i class="fa-solid fa-xmark"></i>
           </button>
         </div>
+        <div class="sidebar-list-controls">
+          <select id="tabSortSelect" class="sidebar-control" aria-label="Сортировка вкладок" title="Сортировка вкладок">
+            <option value="created">По созданию</option>
+            <option value="title">По алфавиту</option>
+            <option value="updated">По изменению</option>
+          </select>
+          <select id="labelFilterSelect" class="sidebar-control" aria-label="Фильтр по ярлыку">
+            <option value="">Все ярлыки</option>
+          </select>
+        </div>
       </div>
 
-      <div class="sidebar-tabs-scroll" id="sidebarTabsList"></div>
+      <div class="sidebar-tabs-scroll">
+        <section class="recent-tabs-section" id="recentTabsSection">
+          <h2>Недавние</h2>
+          <div id="recentTabsList"></div>
+        </section>
+        <div id="sidebarTabsList"></div>
+      </div>
       <div class="sidebar-footer-tools" id="lastSavedInfo" title="Последнее сохранение блокнота">
         Последнее сохранение: нет данных
       </div>
@@ -52,9 +70,14 @@
           </div>
 
           <button class="topbar-plus-btn" id="topbarAddTabBtn" title="Новая вкладка" aria-label="Новая вкладка">+</button>
+          <button class="icon-action-btn" id="tabSearchToggleBtn" title="Поиск по текущей вкладке" aria-label="Открыть поиск по вкладке"><i class="fa-solid fa-magnifying-glass"></i></button>
+          <button class="icon-action-btn" id="bookmarkToggleBtn" title="Поставить/снять закладку на текущей строке (Ctrl+B)" aria-label="Закладка текущей строки"><i class="fa-regular fa-bookmark"></i></button>
+          <button class="icon-action-btn" id="navigatorToggleBtn" title="Навигатор по вкладке" aria-label="Открыть навигатор"><i class="fa-solid fa-list"></i></button>
         </div>
 
         <div class="topbar-right">
+          <button class="icon-action-btn" id="historyBackBtn" title="Назад (Alt + ←)" aria-label="Назад по истории"><i class="fa-solid fa-arrow-left"></i></button>
+          <button class="icon-action-btn" id="historyForwardBtn" title="Вперёд (Alt + →)" aria-label="Вперёд по истории"><i class="fa-solid fa-arrow-right"></i></button>
           <button class="save-btn" id="manualSaveBtn" title="Сохранить изменения (Ctrl + S)" aria-label="Сохранить изменения">
             <i class="fa-solid fa-floppy-disk"></i> Сохранить
           </button>
@@ -87,6 +110,15 @@
               <i class="fa-solid fa-circle-half-stroke"></i> Переключить тему
             </button>
           </section>
+          <section class="settings-group" aria-labelledby="labelsLabel">
+            <h2 id="labelsLabel">Ярлыки вкладок</h2>
+            <div class="label-create-row">
+              <input id="newLabelNameInput" type="text" placeholder="Название ярлыка" aria-label="Название нового ярлыка" />
+              <input id="newLabelColorInput" type="color" value="#0969da" aria-label="Цвет нового ярлыка" />
+              <button class="tool-btn" id="addLabelBtn" type="button">Добавить</button>
+            </div>
+            <div id="settingsLabelsList" class="settings-labels-list"></div>
+          </section>
           <section class="settings-group" aria-labelledby="filesLabel">
             <h2 id="filesLabel">Импорт и экспорт</h2>
             <div class="settings-file-actions">
@@ -105,6 +137,17 @@
             </div>
           </section>
         </section>
+        <section class="tab-search-panel" id="tabSearchPanel" aria-label="Поиск по текущей вкладке" hidden>
+          <input id="tabSearchInput" type="search" placeholder="Найти в этой вкладке..." aria-label="Поиск по текущей вкладке" />
+          <span id="tabSearchCount" aria-live="polite">0 / 0</span>
+          <button class="tool-btn" id="tabSearchPrevBtn" type="button" aria-label="Предыдущее совпадение">↑</button>
+          <button class="tool-btn" id="tabSearchNextBtn" type="button" aria-label="Следующее совпадение">↓</button>
+        </section>
+        <section class="tab-navigator" id="tabNavigator" aria-label="Навигатор по вкладке" hidden>
+          <div class="navigator-column"><h2>Закладки</h2><div id="navigatorBookmarks"></div></div>
+          <div class="navigator-column"><h2>Темы</h2><div id="navigatorTopics"></div></div>
+          <div class="navigator-column"><h2>Входящие ссылки</h2><div id="navigatorIncoming"></div></div>
+        </section>
         <div class="editor-stage" id="editorStage">
           <div class="current-line-highlight" id="currentLineHighlight"></div>
           <div class="editor-backdrop" id="editorBackdrop" aria-hidden="true"></div>
@@ -114,6 +157,10 @@
             spellcheck="false"
             placeholder="Введите текст... Напишите @ для выбора вкладки или вставьте ссылку на сайт."
           ></textarea>
+        </div>
+        <div class="editor-jump-controls" aria-label="Прокрутка редактора">
+          <button id="scrollTopBtn" type="button" title="В самый верх" aria-label="В самый верх">↑</button>
+          <button id="scrollBottomBtn" type="button" title="В самый низ" aria-label="В самый низ">↓</button>
         </div>
       </div>
 

@@ -15,7 +15,10 @@
       const closeSidebarBtn = document.getElementById('closeSidebarBtn');
       const tabFilterInput = document.getElementById('tabFilterInput');
       const clearSearchBtn = document.getElementById('clearSearchBtn');
+      const tabSortSelect = document.getElementById('tabSortSelect');
+      const labelFilterSelect = document.getElementById('labelFilterSelect');
       const sidebarTabsList = document.getElementById('sidebarTabsList');
+      const recentTabsList = document.getElementById('recentTabsList');
       const topbarAddTabBtn = document.getElementById('topbarAddTabBtn');
       const activeTabTitleInput = document.getElementById('activeTabTitleInput');
       const closeActiveTabBtn = document.getElementById('closeActiveTabBtn');
@@ -25,6 +28,10 @@
       const themeIcon = document.getElementById('themeIcon');
       const settingsToggleBtn = document.getElementById('settingsToggleBtn');
       const settingsPanel = document.getElementById('settingsPanel');
+      const newLabelNameInput = document.getElementById('newLabelNameInput');
+      const newLabelColorInput = document.getElementById('newLabelColorInput');
+      const addLabelBtn = document.getElementById('addLabelBtn');
+      const settingsLabelsList = document.getElementById('settingsLabelsList');
       const settingsThemeBtn = document.getElementById('settingsThemeBtn');
       const fontSizeDecreaseBtn = document.getElementById('fontSizeDecreaseBtn');
       const fontSizeIncreaseBtn = document.getElementById('fontSizeIncreaseBtn');
@@ -36,6 +43,22 @@
       const currentLineHighlight = document.getElementById('currentLineHighlight');
       const editorBackdrop = document.getElementById('editorBackdrop');
       const editorTextarea = document.getElementById('editorTextarea');
+      const tabSearchPanel = document.getElementById('tabSearchPanel');
+      const tabSearchInput = document.getElementById('tabSearchInput');
+      const tabSearchCount = document.getElementById('tabSearchCount');
+      const tabSearchPrevBtn = document.getElementById('tabSearchPrevBtn');
+      const tabSearchNextBtn = document.getElementById('tabSearchNextBtn');
+      const tabSearchToggleBtn = document.getElementById('tabSearchToggleBtn');
+      const bookmarkToggleBtn = document.getElementById('bookmarkToggleBtn');
+      const navigatorToggleBtn = document.getElementById('navigatorToggleBtn');
+      const tabNavigator = document.getElementById('tabNavigator');
+      const navigatorBookmarks = document.getElementById('navigatorBookmarks');
+      const navigatorTopics = document.getElementById('navigatorTopics');
+      const navigatorIncoming = document.getElementById('navigatorIncoming');
+      const historyBackBtn = document.getElementById('historyBackBtn');
+      const historyForwardBtn = document.getElementById('historyForwardBtn');
+      const scrollTopBtn = document.getElementById('scrollTopBtn');
+      const scrollBottomBtn = document.getElementById('scrollBottomBtn');
 
       const statusDot = document.getElementById('statusDot');
       const statusText = document.getElementById('statusText');
@@ -58,7 +81,10 @@
       let state = {
         theme: 'light',
         activeTabId: null,
-        tabs: []
+        tabs: [],
+        labels: [],
+        navigationHistory: [],
+        navigationIndex: -1
       };
 
       let hasUnsavedChanges = false;
@@ -74,9 +100,30 @@
         filteredTabs: []
       };
       let currentTokenAction = null;
+      let searchMatches = [];
+      let currentSearchMatchIndex = 0;
+      let locationSaveTimer = null;
+      let renderedTabId = null;
 
       function generateId() {
         return 'tab_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+      }
+
+      function makeTabRecord(tab) {
+        return {
+          ...tab,
+          id: tab.id || generateId(),
+          title: typeof tab.title === 'string' && tab.title.trim() ? tab.title : 'Вкладка',
+          content: typeof tab.content === 'string' ? tab.content : '',
+          anchors: tab.anchors && typeof tab.anchors === 'object' ? tab.anchors : {},
+          labelIds: Array.isArray(tab.labelIds) ? tab.labelIds.filter(id => typeof id === 'string') : [],
+          createdAt: tab.createdAt || new Date().toISOString(),
+          updatedAt: tab.updatedAt || tab.createdAt || new Date().toISOString(),
+          bookmarks: Array.isArray(tab.bookmarks) ? tab.bookmarks : [],
+          scrollTop: Number.isFinite(tab.scrollTop) ? tab.scrollTop : 0,
+          cursorStart: Number.isFinite(tab.cursorStart) ? tab.cursorStart : 0,
+          cursorEnd: Number.isFinite(tab.cursorEnd) ? tab.cursorEnd : 0
+        };
       }
 
       // Неблокирующее уведомление в правом нижнем углу
@@ -142,15 +189,23 @@
             const parsed = JSON.parse(raw);
             if (parsed && Array.isArray(parsed.tabs) && parsed.tabs.length > 0) {
               state.theme = parsed.theme === 'dark' ? 'dark' : 'light';
-              state.tabs = parsed.tabs.map(t => ({
-                id: t.id || generateId(),
-                title: typeof t.title === 'string' && t.title.trim() ? t.title : 'Вкладка',
-                content: typeof t.content === 'string' ? t.content : '',
-                anchors: (t.anchors && typeof t.anchors === 'object') ? t.anchors : {}
-              }));
+              state.tabs = parsed.tabs.map(makeTabRecord);
+              state.labels = Array.isArray(parsed.labels) ? parsed.labels.filter(label =>
+                label && typeof label.id === 'string' && typeof label.name === 'string'
+              ) : [];
+              state.navigationHistory = Array.isArray(parsed.navigationHistory)
+                ? parsed.navigationHistory.filter(id => state.tabs.some(tab => tab.id === id))
+                : [];
+              state.navigationIndex = Number.isInteger(parsed.navigationIndex)
+                ? Math.min(parsed.navigationIndex, state.navigationHistory.length - 1)
+                : -1;
               state.activeTabId = state.tabs.some(t => t.id === parsed.activeTabId)
                 ? parsed.activeTabId
                 : state.tabs[0].id;
+              if (!state.navigationHistory.length) {
+                state.navigationHistory = [state.activeTabId];
+                state.navigationIndex = 0;
+              }
               return;
             }
           }
@@ -162,20 +217,57 @@
         state = {
           theme: 'light',
           activeTabId: firstId,
-          tabs: [
-            {
-              id: firstId,
-              title: 'Вкладка',
-              content: '',
-              anchors: {}
-            }
-          ]
+          tabs: [makeTabRecord({ id: firstId, title: 'Вкладка', content: '', anchors: {} })],
+          labels: [],
+          navigationHistory: [firstId],
+          navigationIndex: 0
         };
         persistToStorage(true);
       }
 
       function getActiveTab() {
         return state.tabs.find(t => t.id === state.activeTabId) || state.tabs[0];
+      }
+
+      function getLabel(labelId) {
+        return state.labels.find(label => label.id === labelId);
+      }
+
+      function formatShortDate(value) {
+        const date = new Date(value);
+        return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
+      }
+
+      function saveEditorLocation() {
+        const tab = getActiveTab();
+        if (!tab || settingsOpen || renderedTabId !== tab.id) return;
+        tab.scrollTop = editorWrapper.scrollTop;
+        tab.cursorStart = editorTextarea.selectionStart || 0;
+        tab.cursorEnd = editorTextarea.selectionEnd || tab.cursorStart;
+        if (locationSaveTimer) clearTimeout(locationSaveTimer);
+        locationSaveTimer = setTimeout(() => {
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          } catch (err) {
+            console.error('Ошибка сохранения позиции вкладки:', err);
+          }
+        }, 120);
+      }
+
+      function updateHistoryButtons() {
+        historyBackBtn.disabled = state.navigationIndex <= 0;
+        historyForwardBtn.disabled = state.navigationIndex < 0 || state.navigationIndex >= state.navigationHistory.length - 1;
+      }
+
+      function recordTabVisit(tabId) {
+        if (state.navigationHistory[state.navigationIndex] === tabId) return;
+        state.navigationHistory = state.navigationHistory.slice(0, state.navigationIndex + 1);
+        state.navigationHistory.push(tabId);
+        state.navigationIndex = state.navigationHistory.length - 1;
+        if (state.navigationHistory.length > 100) {
+          state.navigationHistory.shift();
+          state.navigationIndex--;
+        }
       }
 
       // Сохранение в localStorage (по кнопке, по Ctrl+S или по 10-секундному таймеру)
@@ -215,6 +307,8 @@
       function markDirty() {
         hasUnsavedChanges = true;
         lastChangedTabId = state.activeTabId;
+        const activeTab = getActiveTab();
+        if (activeTab) activeTab.updatedAt = new Date().toISOString();
         manualSaveBtn.classList.add('visible');
         statusDot.classList.add('dirty');
         statusText.textContent = 'Есть несохранённые изменения (автосохранение через 10 сек)...';
@@ -240,6 +334,14 @@
           .replace(/&/g, '&amp;')
           .replace(/</g, '&lt;')
           .replace(/>/g, '&gt;');
+      }
+
+      function escapeAttribute(str) {
+        return escapeHtml(String(str)).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+
+      function normalizeLabelColor(color) {
+        return typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? color : '#0969da';
       }
 
       function escapeRegExp(str) {
@@ -286,50 +388,99 @@
         const tab = getActiveTab();
         const text = editorTextarea.value;
         const anchors = getAnchorLookup(tab);
-
         const urlPattern = 'https?:\\/\\/[^\\s<>"\'()]+|www\\.[^\\s<>"\'()]+';
-        let combinedPattern = `(${urlPattern})`;
-
-        if (anchors.length > 0) {
-          const anchorNamesPattern = anchors.map(a => escapeRegExp(a.name)).join('|');
-          combinedPattern += `|((?:^|[\\s(\\[{"'«]))@(?:${anchorNamesPattern})(?=$|[\\s.,!?:;)\\]}"'»])`;
-        }
-
-        const regex = new RegExp(combinedPattern, 'gi');
-        let resultHtml = '';
-        let lastIndex = 0;
+        const ranges = [];
+        const urls = new RegExp(urlPattern, 'gi');
         let match;
-
-        while ((match = regex.exec(text)) !== null) {
-          if (match.index > lastIndex) {
-            resultHtml += escapeHtml(text.slice(lastIndex, match.index));
+        while ((match = urls.exec(text)) !== null) {
+          ranges.push({ start: match.index, end: urls.lastIndex, classes: ['hl-url'] });
+        }
+        if (anchors.length) {
+          const namesPattern = anchors.map(anchor => escapeRegExp(anchor.name)).join('|');
+          const anchorRegex = new RegExp(`(?:^|[\\s(\\[{"'«])@(?:${namesPattern})(?=$|[\\s.,!?:;)\\]}"'»])`, 'gi');
+          while ((match = anchorRegex.exec(text)) !== null) {
+            const token = match[0].startsWith('@') ? match[0] : match[0].slice(1);
+            const start = match.index + match[0].length - token.length;
+            const found = anchors.find(anchor => anchor.name.toLowerCase() === token.slice(1).toLowerCase());
+            ranges.push({ start, end: start + token.length, classes: ['hl-anchor'].concat(found && !found.exists ? ['broken'] : []) });
           }
-
-          const fullMatch = match[0];
-          if (match[1]) {
-            resultHtml += `<span class="hl-url">${escapeHtml(fullMatch)}</span>`;
-          } else if (match[2]) {
-            const leadingChar = fullMatch.startsWith('@') ? '' : fullMatch[0];
-            const anchorPart = leadingChar ? fullMatch.slice(1) : fullMatch;
-            const rawName = anchorPart.slice(1);
-            const found = anchors.find(a => a.name.toLowerCase() === rawName.toLowerCase());
-            const brokenClass = found && !found.exists ? ' broken' : '';
-            resultHtml += `${escapeHtml(leadingChar)}<span class="hl-anchor${brokenClass}">${escapeHtml(anchorPart)}</span>`;
-          }
-
-          lastIndex = regex.lastIndex;
         }
-
-        if (lastIndex < text.length) {
-          resultHtml += escapeHtml(text.slice(lastIndex));
+        const topics = /(^|\n)([ \t]*#[\wа-яё-]+)/giu;
+        while ((match = topics.exec(text)) !== null) {
+          const start = match.index + match[1].length;
+          ranges.push({ start, end: start + match[2].length, classes: ['hl-topic'] });
         }
-
-        if (text.endsWith('\n')) {
-          resultHtml += ' ';
+        searchMatches.forEach((range, index) => {
+          ranges.push({ start: range.start, end: range.end, classes: [index === currentSearchMatchIndex ? 'hl-search-current' : 'hl-search-match'] });
+        });
+        const boundaries = new Set([0, text.length]);
+        ranges.forEach(range => {
+          boundaries.add(range.start);
+          boundaries.add(range.end);
+        });
+        const sorted = Array.from(boundaries).sort((a, b) => a - b);
+        let resultHtml = '';
+        for (let index = 0; index < sorted.length - 1; index++) {
+          const start = sorted[index];
+          const end = sorted[index + 1];
+          if (end <= start) continue;
+          const classes = new Set();
+          ranges.filter(range => range.start <= start && range.end >= end)
+            .forEach(range => range.classes.forEach(className => classes.add(className)));
+          const content = escapeHtml(text.slice(start, end));
+          resultHtml += classes.size ? `<span class="${Array.from(classes).join(' ')}">${content}</span>` : content;
         }
-
+        if (text.endsWith('\n')) resultHtml += ' ';
         editorBackdrop.innerHTML = resultHtml;
         syncEditorHeight();
+      }
+
+      function getSearchRanges(text, rawQuery) {
+        if (!rawQuery) return [];
+        if (rawQuery.startsWith('#')) {
+          const query = rawQuery.slice(1).toLocaleLowerCase();
+          const matches = [];
+          const topics = /(^|\n)([ \t]*#[\wа-яё-]+)/giu;
+          let topic;
+          while ((topic = topics.exec(text)) !== null) {
+            const start = topic.index + topic[1].length;
+            const token = topic[2].trim();
+            if (token.slice(1).toLocaleLowerCase().includes(query)) {
+              const tokenStart = start + topic[2].indexOf('#');
+              matches.push({ start: tokenStart, end: tokenStart + token.length });
+            }
+          }
+          return matches;
+        }
+        const lowerText = text.toLocaleLowerCase();
+        const lowerQuery = rawQuery.toLocaleLowerCase();
+        const matches = [];
+        let from = 0;
+        while (from < text.length) {
+          const index = lowerText.indexOf(lowerQuery, from);
+          if (index < 0) break;
+          matches.push({ start: index, end: index + rawQuery.length });
+          from = index + Math.max(1, rawQuery.length);
+        }
+        return matches;
+      }
+
+      function refreshTabSearch() {
+        searchMatches = getSearchRanges(editorTextarea.value, tabSearchInput.value.trim());
+        currentSearchMatchIndex = Math.min(currentSearchMatchIndex, Math.max(0, searchMatches.length - 1));
+        tabSearchCount.textContent = searchMatches.length ? `${currentSearchMatchIndex + 1} / ${searchMatches.length}` : '0 / 0';
+        renderHighlightedContent();
+      }
+
+      function jumpToSearchMatch(direction = 1) {
+        if (!searchMatches.length) return;
+        currentSearchMatchIndex = (currentSearchMatchIndex + direction + searchMatches.length) % searchMatches.length;
+        refreshTabSearch();
+        const match = searchMatches[currentSearchMatchIndex];
+        editorTextarea.focus();
+        editorTextarea.setSelectionRange(match.start, match.end);
+        updateCurrentLineHighlight();
+        editorWrapper.scrollTo({ top: Math.max(0, currentLineHighlight.offsetTop - editorWrapper.clientHeight / 3), behavior: 'smooth' });
       }
 
       function syncEditorHeight() {
@@ -392,40 +543,41 @@
         }
 
         const anchors = getAnchorLookup(tab);
-        const urlPattern = 'https?:\\/\\/[^\\s<>"\'()]+|www\\.[^\\s<>"\'()]+';
-        let combinedPattern = `(${urlPattern})`;
-        if (anchors.length > 0) {
-          const anchorNamesPattern = anchors.map(a => escapeRegExp(a.name)).join('|');
-          combinedPattern += `|((?:^|[\\s(\\[{"'«]))@(?:${anchorNamesPattern})(?=$|[\\s.,!?:;)\\]}"'»])`;
+        const anchorRegexes = anchors.map(anchor => ({
+          anchor,
+          regex: new RegExp(`(^|[\\s(\\[{"'«])@${escapeRegExp(anchor.name)}(?=$|[\\s.,!?:;)\\]}"'»])`, 'gi')
+        }));
+        for (const entry of anchorRegexes) {
+          let anchorMatch;
+          while ((anchorMatch = entry.regex.exec(text)) !== null) {
+            const start = anchorMatch.index + anchorMatch[1].length;
+            const end = start + entry.anchor.name.length + 1;
+            if (pos >= start && pos <= end) {
+              if (!tab.anchors[entry.anchor.targetId]) {
+                tab.anchors[entry.anchor.targetId] = entry.anchor.name;
+              }
+              showLinkActionBar(
+                entry.anchor.exists ? `Вкладка: @${entry.anchor.name}` : `Вкладка удалена — создать заново: @${entry.anchor.name}`,
+                () => navigateToTabById(entry.anchor.targetId, entry.anchor.name)
+              );
+              return;
+            }
+          }
         }
 
-        const regex = new RegExp(combinedPattern, 'gi');
+        const urlPattern = 'https?:\\/\\/[^\\s<>"\'()]+|www\\.[^\\s<>"\'()]+';
+        const regex = new RegExp(urlPattern, 'gi');
         let match;
         while ((match = regex.exec(text)) !== null) {
           const start = match.index;
-          const end = start + match[0].length;
+          const end = regex.lastIndex;
           if (pos >= start && pos <= end) {
-            if (match[1]) {
-              const rawUrl = match[1];
-              const href = rawUrl.startsWith('http') ? rawUrl : 'https://' + rawUrl;
-              showLinkActionBar(`Сайт: ${rawUrl}`, () => {
-                window.open(href, '_blank', 'noopener,noreferrer');
-              });
-              return;
-            } else if (match[2]) {
-              const rawToken = match[2].startsWith('@') ? match[2] : match[2].slice(1);
-              const rawName = rawToken.slice(1);
-              const found = anchors.find(a => a.name.toLowerCase() === rawName.toLowerCase());
-              if (found) {
-                if (!tab.anchors[found.targetId]) {
-                  tab.anchors[found.targetId] = found.name;
-                }
-                showLinkActionBar(`Вкладка: @${found.name}`, () => {
-                  navigateToTabById(found.targetId, found.name);
-                });
-                return;
-              }
-            }
+            const rawUrl = match[0];
+            const href = rawUrl.startsWith('http') ? rawUrl : 'https://' + rawUrl;
+            showLinkActionBar(`Сайт: ${rawUrl}`, () => {
+              window.open(href, '_blank', 'noopener,noreferrer');
+            });
+            return;
           }
         }
 
@@ -435,6 +587,7 @@
       function showLinkActionBar(label, onClick) {
         currentTokenAction = onClick;
         linkActionLabel.textContent = label;
+        linkActionGoBtn.textContent = label.startsWith('Вкладка удалена') ? 'Создать заново' : 'Перейти';
         const rect = currentLineHighlight.getBoundingClientRect();
         const top = Math.min(window.innerHeight - 52, Math.max(46, rect.bottom + 4));
         const left = Math.min(window.innerWidth - 290, Math.max(16, rect.left + 20));
@@ -455,9 +608,21 @@
       });
 
       function navigateToTabById(targetId, fallbackName) {
-        const target = state.tabs.find(t => t.id === targetId);
+        let target = state.tabs.find(t => t.id === targetId);
         if (!target) {
-          showToast(`Вкладка «${fallbackName}» не найдена или была удалена`, 'error');
+          hideLinkActionBar();
+          target = createNewTab(fallbackName || 'Вкладка');
+          const replacementId = target.id;
+          state.tabs.forEach(tab => {
+            if (tab.anchors && Object.prototype.hasOwnProperty.call(tab.anchors, targetId)) {
+              tab.anchors[replacementId] = tab.anchors[targetId] || fallbackName;
+              delete tab.anchors[targetId];
+            }
+          });
+          renderHighlightedContent();
+          renderTabNavigator();
+          markDirty();
+          showToast(`Вкладка «${target.title}» создана заново`);
           return;
         }
         hideLinkActionBar();
@@ -557,6 +722,18 @@
 
       // Формирование компактного сниппета с подсветкой найденного текста
       function buildContentSnippet(content, rawQuery) {
+        if (rawQuery.startsWith('#')) {
+          const query = rawQuery.slice(1).toLocaleLowerCase();
+          const topic = /(^|\n)([ \t]*#[\wа-яё-]+)/giu;
+          let found;
+          while ((found = topic.exec(content)) !== null) {
+            if (found[2].slice(found[2].indexOf('#') + 1).toLocaleLowerCase().includes(query)) {
+              const start = found.index + found[1].length;
+              return escapeHtml(content.slice(start, Math.min(content.length, start + 48)).replace(/\s+/g, ' '));
+            }
+          }
+          return '';
+        }
         const lowerContent = content.toLowerCase();
         const lowerQuery = rawQuery.toLowerCase();
         const matchIndex = lowerContent.indexOf(lowerQuery);
@@ -580,16 +757,62 @@
       function highlightFirstSearchMatchInEditor(rawQuery) {
         if (!rawQuery) return;
         const text = editorTextarea.value;
-        const idx = text.toLowerCase().indexOf(rawQuery.toLowerCase());
-        if (idx === -1) return;
+        const firstMatch = getSearchRanges(text, rawQuery)[0];
+        if (!firstMatch) return;
 
         editorTextarea.focus();
-        editorTextarea.setSelectionRange(idx, idx + rawQuery.length);
+        editorTextarea.setSelectionRange(firstMatch.start, firstMatch.end);
         updateCurrentLineHighlight();
 
         // Плавная прокрутка контейнера редактора к подсвеченной строке
         const targetTop = Math.max(0, currentLineHighlight.offsetTop - editorWrapper.clientHeight / 3);
         editorWrapper.scrollTo({ top: targetTop, behavior: 'smooth' });
+      }
+
+      function createSidebarTabItem(tab, rawFilter, contentMatch) {
+        const item = document.createElement('div');
+        item.className = 'sidebar-tab-item' + (tab.id === state.activeTabId ? ' active' : '');
+        const matchCount = rawFilter
+          ? getSearchRanges(tab.content, rawFilter).length + (tab.title.toLocaleLowerCase().includes(rawFilter.toLocaleLowerCase()) ? 1 : 0)
+          : 0;
+        const labelsHtml = state.labels.map(label => {
+          const selected = tab.labelIds.includes(label.id);
+          return `<button type="button" class="sidebar-label-chip${selected ? ' selected' : ''}" data-label-id="${escapeAttribute(label.id)}" style="background-color:${normalizeLabelColor(label.color)}" title="${selected ? 'Убрать' : 'Добавить'} ярлык «${escapeAttribute(label.name)}»">${escapeHtml(label.name)}</button>`;
+        }).join('');
+        const snippet = rawFilter && contentMatch ? buildContentSnippet(tab.content, rawFilter) : '';
+        item.innerHTML = `
+          <div class="sidebar-tab-row">
+            <i class="fa-regular fa-floppy-disk sidebar-tab-icon"></i>
+            <span class="sidebar-tab-name">${escapeHtml(tab.title)}</span>
+            ${matchCount ? `<span class="sidebar-match-count" title="Совпадения">×${matchCount}</span>` : ''}
+            ${hasUnsavedChanges && tab.id === state.activeTabId ? '<span class="sidebar-tab-dirty" title="Не сохранено"></span>' : ''}
+            <button class="sidebar-tab-del" type="button" title="Закрыть вкладку" aria-label="Закрыть вкладку"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+          <div class="sidebar-tab-meta">${labelsHtml}<span class="sidebar-tab-date">${formatShortDate(tab.createdAt)}</span></div>
+          ${snippet ? `<div class="sidebar-tab-snippet">${snippet}</div>` : ''}
+        `;
+        item.addEventListener('click', event => {
+          if (event.target.closest('.sidebar-tab-del, .sidebar-label-chip')) return;
+          switchTab(tab.id);
+          closeMobileSidebar();
+          if (rawFilter && contentMatch) requestAnimationFrame(() => highlightFirstSearchMatchInEditor(rawFilter));
+        });
+        item.querySelector('.sidebar-tab-del').addEventListener('click', event => {
+          event.stopPropagation();
+          deleteTab(tab.id);
+        });
+        item.querySelectorAll('.sidebar-label-chip').forEach(button => {
+          button.addEventListener('click', event => {
+            event.stopPropagation();
+            const labelId = button.dataset.labelId;
+            tab.labelIds = tab.labelIds.includes(labelId)
+              ? tab.labelIds.filter(id => id !== labelId)
+              : tab.labelIds.concat(labelId);
+            markDirty();
+            renderSidebarTabs();
+          });
+        });
+        return item;
       }
 
       // Отрисовка списка вкладок в левой панели (фильтрация по названию и содержимому)
@@ -598,11 +821,15 @@
         const filter = rawFilter.toLowerCase();
         clearSearchBtn.classList.toggle('visible', rawFilter.length > 0);
         sidebarTabsList.innerHTML = '';
-
+        const selectedLabelId = labelFilterSelect.value;
         const matchedEntries = state.tabs
           .map(tab => {
             if (!filter) {
               return { tab, titleMatch: true, contentMatch: false, snippetHtml: '' };
+            }
+            if (filter.startsWith('#')) {
+              const contentMatch = getSearchRanges(tab.content, rawFilter).length > 0;
+              return { tab, titleMatch: false, contentMatch, snippetHtml: contentMatch ? buildContentSnippet(tab.content, rawFilter) : '' };
             }
             const titleMatch = tab.title.toLowerCase().includes(filter);
             const contentMatch = tab.content.toLowerCase().includes(filter);
@@ -611,43 +838,19 @@
               : '';
             return { tab, titleMatch, contentMatch, snippetHtml };
           })
-          .filter(entry => entry.titleMatch || entry.contentMatch);
+          .filter(entry => (entry.titleMatch || entry.contentMatch) && (!selectedLabelId || entry.tab.labelIds.includes(selectedLabelId)));
+
+        matchedEntries.sort((a, b) => {
+          if (tabSortSelect.value === 'title') return a.tab.title.localeCompare(b.tab.title, 'ru');
+          if (tabSortSelect.value === 'updated') return new Date(b.tab.updatedAt) - new Date(a.tab.updatedAt);
+          return new Date(a.tab.createdAt) - new Date(b.tab.createdAt);
+        });
 
         if (matchedEntries.length === 0) {
           sidebarTabsList.innerHTML = '<div class="sidebar-empty-search">Ничего не найдено</div>';
         }
 
-        matchedEntries.forEach(({ tab, contentMatch, snippetHtml }) => {
-          const item = document.createElement('div');
-          item.className = 'sidebar-tab-item' + (tab.id === state.activeTabId ? ' active' : '');
-          item.innerHTML = `
-            <div class="sidebar-tab-row">
-              <i class="fa-regular fa-floppy-disk sidebar-tab-icon"></i>
-              <span class="sidebar-tab-name">${escapeHtml(tab.title)}</span>
-              ${hasUnsavedChanges && tab.id === state.activeTabId ? '<span class="sidebar-tab-dirty" title="Не сохранено"></span>' : ''}
-              <button class="sidebar-tab-del" title="Закрыть вкладку"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            ${snippetHtml ? `<div class="sidebar-tab-snippet">${snippetHtml}</div>` : ''}
-          `;
-
-          item.addEventListener('click', (e) => {
-            if (e.target.closest('.sidebar-tab-del')) return;
-            switchTab(tab.id);
-            closeMobileSidebar();
-            if (rawFilter && contentMatch) {
-              requestAnimationFrame(() => highlightFirstSearchMatchInEditor(rawFilter));
-            }
-          });
-
-          item.querySelector('.sidebar-tab-del').addEventListener('click', (e) => {
-            e.stopPropagation();
-            deleteTab(tab.id);
-          });
-
-          sidebarTabsList.appendChild(item);
-          const tabName = item.querySelector('.sidebar-tab-name');
-          tabName.title = tabName.scrollWidth > tabName.clientWidth ? tab.title : '';
-        });
+        matchedEntries.forEach(({ tab, contentMatch }) => sidebarTabsList.appendChild(createSidebarTabItem(tab, rawFilter, contentMatch)));
 
         const settingsItem = document.createElement('div');
         settingsItem.className = 'sidebar-tab-item settings-sidebar-item' + (settingsOpen ? ' active' : '');
@@ -662,11 +865,27 @@
           closeMobileSidebar();
         });
         sidebarTabsList.appendChild(settingsItem);
+        const recentIds = [];
+        for (let index = state.navigationHistory.length - 1; index >= 0; index--) {
+          const id = state.navigationHistory[index];
+          if (id !== state.activeTabId && state.tabs.some(tab => tab.id === id) && !recentIds.includes(id)) recentIds.push(id);
+          if (recentIds.length === 3) break;
+        }
+        recentTabsList.innerHTML = '';
+        recentIds.forEach(id => {
+          const tab = state.tabs.find(entry => entry.id === id);
+          recentTabsList.appendChild(createSidebarTabItem(tab, '', false));
+        });
+        document.getElementById('recentTabsSection').hidden = recentIds.length === 0;
+        renderLabelControls();
+        updateHistoryButtons();
       }
 
-      function switchTab(tabId) {
+      function switchTab(tabId, options = {}) {
         const target = state.tabs.find(t => t.id === tabId);
         if (!target) return;
+        saveEditorLocation();
+        if (options.addHistory !== false) recordTabVisit(target.id);
 
         settingsOpen = false;
         settingsPanel.hidden = true;
@@ -677,20 +896,248 @@
         settingsToggleBtn.classList.remove('active');
         settingsToggleBtn.setAttribute('aria-pressed', 'false');
         state.activeTabId = target.id;
+        renderedTabId = target.id;
         activeTabTitleInput.value = target.title;
         editorTextarea.value = target.content;
+        const targetScrollTop = target.scrollTop || 0;
+        const cursorStart = Math.min(target.cursorStart || 0, target.content.length);
+        const cursorEnd = Math.min(target.cursorEnd || cursorStart, target.content.length);
+        editorTextarea.setSelectionRange(cursorStart, cursorEnd);
+        searchMatches = [];
+        currentSearchMatchIndex = 0;
+        refreshTabSearch();
 
         closeMentionPopup();
         hideLinkActionBar();
         renderSidebarTabs();
         renderHighlightedContent();
+        editorWrapper.scrollTop = targetScrollTop;
         updateCurrentLineHighlight();
+        renderTabNavigator();
+        updateBookmarkButton();
+        updateHistoryButtons();
+        editorStage.hidden = false;
+        tabSearchToggleBtn.classList.toggle('active', !tabSearchPanel.hidden);
+        navigatorToggleBtn.classList.toggle('active', !tabNavigator.hidden);
+        document.querySelector('.editor-jump-controls').hidden = false;
+        saveEditorLocation();
+      }
+
+      function renderLabelControls() {
+        const selected = labelFilterSelect.value;
+        labelFilterSelect.innerHTML = '<option value="">Все ярлыки</option>';
+        state.labels.forEach(label => {
+          const option = document.createElement('option');
+          option.value = label.id;
+          option.textContent = label.name;
+          labelFilterSelect.appendChild(option);
+        });
+        if (state.labels.some(label => label.id === selected)) labelFilterSelect.value = selected;
+      }
+
+      function renderSettingsLabels() {
+        settingsLabelsList.innerHTML = '';
+        if (!state.labels.length) {
+          settingsLabelsList.innerHTML = '<div class="settings-label-empty">Ярлыки пока не созданы</div>';
+          return;
+        }
+        state.labels.forEach(label => {
+          const row = document.createElement('div');
+          row.className = 'settings-label-row';
+          row.innerHTML = `
+            <input type="color" value="${normalizeLabelColor(label.color)}" aria-label="Цвет ярлыка ${escapeAttribute(label.name)}" />
+            <input type="text" value="${escapeAttribute(label.name)}" aria-label="Название ярлыка" />
+            <button type="button" aria-label="Удалить ярлык ${escapeAttribute(label.name)}" title="Удалить ярлык"><i class="fa-solid fa-trash"></i></button>
+          `;
+          const [colorInput, nameInput, deleteButton] = row.querySelectorAll('input, button');
+          colorInput.addEventListener('input', () => {
+            label.color = colorInput.value;
+            markDirty();
+            renderSidebarTabs();
+          });
+          nameInput.addEventListener('change', () => {
+            const name = nameInput.value.trim();
+            if (!name) {
+              nameInput.value = label.name;
+              return;
+            }
+            label.name = name;
+            markDirty();
+            renderSidebarTabs();
+            renderSettingsLabels();
+          });
+          deleteButton.addEventListener('click', () => {
+            state.labels = state.labels.filter(entry => entry.id !== label.id);
+            state.tabs.forEach(tab => { tab.labelIds = tab.labelIds.filter(id => id !== label.id); });
+            markDirty();
+            renderSidebarTabs();
+            renderSettingsLabels();
+          });
+          settingsLabelsList.appendChild(row);
+        });
+      }
+
+      function addLabel() {
+        const name = newLabelNameInput.value.trim();
+        if (!name) {
+          newLabelNameInput.focus();
+          return;
+        }
+        state.labels.push({
+          id: 'label_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+          name,
+          color: newLabelColorInput.value || '#0969da'
+        });
+        newLabelNameInput.value = '';
+        markDirty();
+        renderSidebarTabs();
+        renderSettingsLabels();
+      }
+
+      function getTopicRanges(content) {
+        const ranges = [];
+        const regex = /(^|\n)([ \t]*#[\wа-яё-]+)/giu;
+        let match;
+        while ((match = regex.exec(content)) !== null) {
+          const start = match.index + match[1].length;
+          const token = match[2].trim();
+          ranges.push({
+            name: token.slice(1),
+            start: start + match[2].indexOf('#'),
+            lineIndex: content.slice(0, start).split('\n').length - 1
+          });
+        }
+        return ranges;
+      }
+
+      function renderNavigatorList(container, entries, onClick) {
+        container.innerHTML = '';
+        if (!entries.length) {
+          const empty = document.createElement('span');
+          empty.className = 'settings-label-empty';
+          empty.textContent = 'Нет элементов';
+          container.appendChild(empty);
+          return;
+        }
+        entries.forEach(entry => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = entry.title;
+          button.title = entry.title;
+          button.addEventListener('click', () => onClick(entry));
+          container.appendChild(button);
+        });
+      }
+
+      function jumpToPosition(position) {
+        const safePosition = Math.max(0, Math.min(position, editorTextarea.value.length));
+        editorTextarea.focus();
+        editorTextarea.setSelectionRange(safePosition, safePosition);
+        updateCurrentLineHighlight();
+        editorWrapper.scrollTo({ top: Math.max(0, currentLineHighlight.offsetTop - editorWrapper.clientHeight / 3), behavior: 'smooth' });
+        saveEditorLocation();
+      }
+
+      function renderTabNavigator() {
+        const tab = getActiveTab();
+        if (!tab) return;
+        renderNavigatorList(navigatorBookmarks, tab.bookmarks.map(bookmark => ({
+          title: `Строка ${bookmark.lineIndex + 1}`,
+          position: getPositionForBookmark(bookmark, tab.content)
+        })), entry => jumpToPosition(entry.position));
+        renderNavigatorList(navigatorTopics, getTopicRanges(tab.content).map(topic => ({
+          title: `#${topic.name}`,
+          position: topic.start
+        })), entry => jumpToPosition(entry.position));
+        const incoming = state.tabs.filter(source => {
+          if (source.id === tab.id) return false;
+          const name = source.anchors && source.anchors[tab.id] ? source.anchors[tab.id] : tab.title;
+          return Boolean(name && new RegExp(`(?:^|[\\s(\\[{"'«])@${escapeRegExp(name)}(?=$|[\\s.,!?:;)\\]}"'»])`, 'i').test(source.content));
+        });
+        renderNavigatorList(navigatorIncoming, incoming.map(source => ({ title: source.title, tabId: source.id })), entry => switchTab(entry.tabId));
+      }
+
+      function getPositionForBookmark(bookmark, content) {
+        const lines = content.split('\n');
+        const lineIndex = Math.min(bookmark.lineIndex || 0, lines.length - 1);
+        let position = 0;
+        for (let index = 0; index < lineIndex; index++) position += lines[index].length + 1;
+        return position + Math.min(bookmark.charOffset || 0, lines[lineIndex].length);
+      }
+
+      function updateBookmarkButton() {
+        const tab = getActiveTab();
+        if (!tab) return;
+        const currentLine = editorTextarea.value.slice(0, editorTextarea.selectionStart || 0).split('\n').length - 1;
+        const active = tab.bookmarks.some(bookmark => bookmark.lineIndex === currentLine);
+        bookmarkToggleBtn.classList.toggle('active', active);
+        bookmarkToggleBtn.title = active ? 'Снять закладку с текущей строки (Ctrl+B)' : 'Поставить закладку на текущую строку (Ctrl+B)';
+      }
+
+      function toggleBookmark() {
+        const tab = getActiveTab();
+        const offset = editorTextarea.selectionStart || 0;
+        const before = editorTextarea.value.slice(0, offset);
+        const lineIndex = before.split('\n').length - 1;
+        const lineStart = before.lastIndexOf('\n') + 1;
+        const existing = tab.bookmarks.findIndex(bookmark => bookmark.lineIndex === lineIndex);
+        if (existing >= 0) {
+          tab.bookmarks.splice(existing, 1);
+        } else {
+          tab.bookmarks.push({
+            id: generateId(),
+            lineIndex,
+            charOffset: offset - lineStart,
+            offset
+          });
+        }
+        tab.bookmarks.sort((a, b) => a.lineIndex - b.lineIndex);
+        markDirty();
+        renderTabNavigator();
+        updateBookmarkButton();
+      }
+
+      function updateBookmarksAfterEdit(tab, previousContent, nextContent) {
+        let prefix = 0;
+        while (prefix < previousContent.length && prefix < nextContent.length && previousContent[prefix] === nextContent[prefix]) prefix++;
+        let suffix = 0;
+        while (suffix < previousContent.length - prefix && suffix < nextContent.length - prefix &&
+          previousContent[previousContent.length - 1 - suffix] === nextContent[nextContent.length - 1 - suffix]) suffix++;
+        const oldEnd = previousContent.length - suffix;
+        const delta = nextContent.length - previousContent.length;
+        tab.bookmarks.forEach(bookmark => {
+          const oldPosition = Number.isFinite(bookmark.offset)
+            ? bookmark.offset
+            : getPositionForBookmark(bookmark, previousContent);
+          const nextPosition = oldPosition <= prefix ? oldPosition : oldPosition >= oldEnd ? oldPosition + delta : prefix + (nextContent.length - prefix - suffix);
+          const safePosition = Math.max(0, Math.min(nextPosition, nextContent.length));
+          const before = nextContent.slice(0, safePosition);
+          bookmark.offset = safePosition;
+          bookmark.lineIndex = before.split('\n').length - 1;
+          bookmark.charOffset = safePosition - (before.lastIndexOf('\n') + 1);
+        });
+      }
+
+      function navigateHistory(direction) {
+        let nextIndex = state.navigationIndex + direction;
+        while (nextIndex >= 0 && nextIndex < state.navigationHistory.length) {
+          const id = state.navigationHistory[nextIndex];
+          if (state.tabs.some(tab => tab.id === id)) {
+            state.navigationIndex = nextIndex;
+            switchTab(id, { addHistory: false });
+            return;
+          }
+          nextIndex += direction;
+        }
       }
 
       function openSettings() {
         settingsOpen = true;
         settingsPanel.hidden = false;
         editorStage.hidden = true;
+        document.querySelector('.editor-jump-controls').hidden = true;
+        tabSearchPanel.hidden = true;
+        tabNavigator.hidden = true;
         activeTabTitleInput.value = 'Настройки';
         activeTabTitleInput.readOnly = true;
         closeActiveTabBtn.hidden = true;
@@ -699,6 +1146,7 @@
         settingsToggleBtn.setAttribute('aria-pressed', 'true');
         closeMentionPopup();
         hideLinkActionBar();
+        renderSettingsLabels();
         renderSidebarTabs();
       }
 
@@ -713,12 +1161,12 @@
           }
         }
 
-        const newTab = {
+        const newTab = makeTabRecord({
           id: generateId(),
           title,
           content: customContent,
           anchors: {}
-        };
+        });
 
         state.tabs.push(newTab);
         switchTab(newTab.id);
@@ -726,14 +1174,19 @@
         closeMobileSidebar();
         activeTabTitleInput.focus();
         activeTabTitleInput.select();
+        return newTab;
       }
 
       function deleteTab(tabId) {
         if (state.tabs.length <= 1) {
-          const onlyTab = state.tabs[0];
-          onlyTab.title = 'Вкладка';
-          onlyTab.content = '';
-          onlyTab.anchors = {};
+          const onlyTab = makeTabRecord({
+            id: generateId(),
+            title: 'Вкладка',
+            content: '',
+            anchors: {}
+          });
+          state.tabs[0] = onlyTab;
+          state.activeTabId = onlyTab.id;
           switchTab(onlyTab.id);
           markDirty();
           showToast('Содержимое последней вкладки очищено');
@@ -794,17 +1247,28 @@
       });
 
       window.addEventListener('pagehide', () => {
+        saveEditorLocation();
         if (hasUnsavedChanges) {
           persistToStorage(true);
+        } else {
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          } catch (err) {
+            console.error('Ошибка сохранения позиции вкладки:', err);
+          }
         }
       });
 
       // Обработчики редактора
       editorTextarea.addEventListener('input', () => {
         const activeTab = getActiveTab();
+        updateBookmarksAfterEdit(activeTab, activeTab.content, editorTextarea.value);
         activeTab.content = editorTextarea.value;
         renderHighlightedContent();
         updateCurrentLineHighlight();
+        refreshTabSearch();
+        updateBookmarkButton();
+        renderTabNavigator();
         handleMentionAutocomplete();
         checkTokenAtCursor();
         if (tabFilterInput.value.trim()) {
@@ -815,6 +1279,8 @@
 
       editorTextarea.addEventListener('click', () => {
         updateCurrentLineHighlight();
+        updateBookmarkButton();
+        saveEditorLocation();
         handleMentionAutocomplete();
         checkTokenAtCursor();
       });
@@ -824,7 +1290,13 @@
           return;
         }
         updateCurrentLineHighlight();
+        updateBookmarkButton();
+        saveEditorLocation();
         checkTokenAtCursor();
+      });
+      editorTextarea.addEventListener('select', () => {
+        updateBookmarkButton();
+        saveEditorLocation();
       });
 
       editorTextarea.addEventListener('keydown', (e) => {
@@ -859,6 +1331,18 @@
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
           e.preventDefault();
           persistToStorage(false, 'Сохранено вручную (Ctrl+S)');
+        }
+        if ((e.ctrlKey || e.altKey) && e.key.toLowerCase() === 'b') {
+          e.preventDefault();
+          toggleBookmark();
+        }
+        if (e.altKey && e.key === 'ArrowLeft') {
+          e.preventDefault();
+          navigateHistory(-1);
+        }
+        if (e.altKey && e.key === 'ArrowRight') {
+          e.preventDefault();
+          navigateHistory(1);
         }
       });
 
@@ -916,6 +1400,43 @@
       topbarAddTabBtn.addEventListener('click', () => createNewTab());
       closeActiveTabBtn.addEventListener('click', () => deleteTab(state.activeTabId));
       tabFilterInput.addEventListener('input', renderSidebarTabs);
+      tabSortSelect.addEventListener('change', renderSidebarTabs);
+      labelFilterSelect.addEventListener('change', renderSidebarTabs);
+      addLabelBtn.addEventListener('click', addLabel);
+      newLabelNameInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter') addLabel();
+      });
+      tabSearchToggleBtn.addEventListener('click', () => {
+        tabSearchPanel.hidden = !tabSearchPanel.hidden;
+        tabSearchToggleBtn.classList.toggle('active', !tabSearchPanel.hidden);
+        if (!tabSearchPanel.hidden) tabSearchInput.focus();
+      });
+      tabSearchInput.addEventListener('input', () => {
+        currentSearchMatchIndex = 0;
+        refreshTabSearch();
+      });
+      tabSearchInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          jumpToSearchMatch(event.shiftKey ? -1 : 1);
+        }
+        if (event.key === 'Escape') {
+          tabSearchInput.value = '';
+          refreshTabSearch();
+        }
+      });
+      tabSearchPrevBtn.addEventListener('click', () => jumpToSearchMatch(-1));
+      tabSearchNextBtn.addEventListener('click', () => jumpToSearchMatch(1));
+      bookmarkToggleBtn.addEventListener('click', toggleBookmark);
+      navigatorToggleBtn.addEventListener('click', () => {
+        tabNavigator.hidden = !tabNavigator.hidden;
+        navigatorToggleBtn.classList.toggle('active', !tabNavigator.hidden);
+      });
+      historyBackBtn.addEventListener('click', () => navigateHistory(-1));
+      historyForwardBtn.addEventListener('click', () => navigateHistory(1));
+      scrollTopBtn.addEventListener('click', () => editorWrapper.scrollTo({ top: 0, behavior: 'smooth' }));
+      scrollBottomBtn.addEventListener('click', () => editorWrapper.scrollTo({ top: editorWrapper.scrollHeight, behavior: 'smooth' }));
+      editorWrapper.addEventListener('scroll', saveEditorLocation, { passive: true });
       clearSearchBtn.addEventListener('click', () => {
         tabFilterInput.value = '';
         renderSidebarTabs();
@@ -972,15 +1493,15 @@
               throw new Error('Некорректная структура JSON');
             }
             state.theme = parsed.theme === 'dark' ? 'dark' : state.theme;
-            state.tabs = parsed.tabs.map(t => ({
-              id: t.id || generateId(),
-              title: typeof t.title === 'string' && t.title.trim() ? t.title : 'Вкладка',
-              content: typeof t.content === 'string' ? t.content : '',
-              anchors: (t.anchors && typeof t.anchors === 'object') ? t.anchors : {}
-            }));
+            state.tabs = parsed.tabs.map(makeTabRecord);
+            state.labels = Array.isArray(parsed.labels) ? parsed.labels.filter(label =>
+              label && typeof label.id === 'string' && typeof label.name === 'string'
+            ) : [];
             state.activeTabId = state.tabs.some(t => t.id === parsed.activeTabId)
               ? parsed.activeTabId
               : state.tabs[0].id;
+            state.navigationHistory = [state.activeTabId];
+            state.navigationIndex = 0;
 
             applyTheme(state.theme);
             switchTab(state.activeTabId);

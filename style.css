@@ -126,10 +126,28 @@
 
     .sidebar-col-header {
       display: flex;
+      flex-direction: column;
       padding: 6px 10px;
       border-bottom: 1px solid var(--border-color);
       background: var(--bg-sidebar);
       gap: 6px;
+    }
+
+    .sidebar-list-controls {
+      display: flex;
+      gap: 5px;
+    }
+
+    .sidebar-control {
+      min-width: 0;
+      width: 50%;
+      height: 24px;
+      padding: 2px 4px;
+      border: 1px solid var(--border-color);
+      border-radius: 4px;
+      background: var(--bg-editor);
+      color: var(--text-main);
+      font-size: 10px;
     }
 
     .sidebar-search-box {
@@ -192,8 +210,8 @@
     .sidebar-tab-item {
       display: flex;
       flex-direction: column;
-      gap: 3px;
-      padding: 7px 10px;
+      gap: 2px;
+      padding: 5px 8px;
       cursor: pointer;
       border-top: 1px solid transparent;
       border-bottom: 1px solid transparent;
@@ -230,6 +248,57 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+
+    .sidebar-tab-meta {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 15px;
+      padding-left: 20px;
+      overflow: hidden;
+      color: var(--text-muted);
+      font-size: 10px;
+      font-weight: 400;
+      white-space: nowrap;
+    }
+
+    .sidebar-label-chip,
+    .sidebar-match-count {
+      flex: 0 0 auto;
+      border: 0;
+      border-radius: 8px;
+      padding: 1px 5px;
+      color: var(--text-main);
+      background: var(--bg-header);
+      font-size: 9px;
+      line-height: 13px;
+      cursor: pointer;
+    }
+
+    .sidebar-label-chip:not(.selected) {
+      opacity: 0.6;
+      filter: grayscale(0.7);
+    }
+
+    .sidebar-match-count {
+      color: #fff;
+      background: var(--accent);
+      font-weight: 700;
+      cursor: default;
+    }
+
+    .sidebar-tab-date {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .recent-tabs-section {
+      display: none;
+    }
+
+    .recent-tabs-section[hidden] {
+      display: none !important;
     }
 
     .sidebar-tab-snippet mark {
@@ -371,7 +440,7 @@
       display: flex;
       align-items: stretch;
       min-width: 0;
-      flex: 1 1 auto;
+      flex: 0 1 auto;
     }
 
     .mobile-menu-btn {
@@ -539,6 +608,174 @@
       cursor: text;
     }
 
+    .editor-jump-controls {
+      position: sticky;
+      z-index: 8;
+      bottom: 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 5px;
+      margin: -58px 10px 8px auto;
+      width: max-content;
+      pointer-events: none;
+    }
+
+    .editor-jump-controls button {
+      width: 30px;
+      height: 26px;
+      border: 1px solid var(--border-light);
+      border-radius: 6px;
+      background: rgba(128, 128, 128, 0.18);
+      color: var(--text-muted);
+      opacity: 0.72;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+
+    .editor-jump-controls button:hover {
+      opacity: 1;
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .tab-search-panel {
+      position: sticky;
+      z-index: 7;
+      top: 0;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-bottom: 1px solid var(--border-light);
+      background: var(--bg-sidebar);
+      color: var(--text-muted);
+      font-size: 11px;
+    }
+
+    .tab-search-panel[hidden],
+    .tab-navigator[hidden] {
+      display: none;
+    }
+
+    .tab-search-panel input {
+      min-width: 0;
+      flex: 1;
+      height: 25px;
+      border: 1px solid var(--border-color);
+      border-radius: 4px;
+      padding: 3px 7px;
+      background: var(--bg-editor);
+      color: var(--text-main);
+    }
+
+    .tab-search-panel .tool-btn {
+      min-width: 27px;
+      padding: 3px 6px;
+    }
+
+    .tab-navigator {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      max-height: 150px;
+      overflow: auto;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border-light);
+      background: var(--bg-sidebar);
+    }
+
+    .navigator-column {
+      min-width: 0;
+    }
+
+    .navigator-column h2 {
+      margin-bottom: 4px;
+      color: var(--text-muted);
+      font-size: 11px;
+    }
+
+    .navigator-column button {
+      display: block;
+      width: 100%;
+      overflow: hidden;
+      padding: 3px 5px;
+      border: 0;
+      border-radius: 3px;
+      background: transparent;
+      color: var(--accent);
+      cursor: pointer;
+      font-size: 11px;
+      text-align: left;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .navigator-column button:hover {
+      background: var(--bg-tab-hover);
+    }
+
+    .hl-search-match {
+      background: rgba(234, 179, 8, 0.38);
+      border-radius: 2px;
+    }
+
+    .hl-search-current {
+      background: rgba(249, 115, 22, 0.55);
+      outline: 1px solid rgba(234, 88, 12, 0.65);
+      border-radius: 2px;
+    }
+
+    .hl-topic {
+      color: #8b5cf6;
+      font-weight: 700;
+      background: rgba(139, 92, 246, 0.1);
+      border-radius: 3px;
+    }
+
+    .label-create-row,
+    .settings-label-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-bottom: 7px;
+    }
+
+    .label-create-row input[type="text"],
+    .settings-label-row input[type="text"] {
+      min-width: 0;
+      flex: 1;
+      padding: 6px 8px;
+      border: 1px solid var(--border-color);
+      border-radius: 4px;
+      background: var(--bg-editor);
+      color: var(--text-main);
+    }
+
+    .label-create-row input[type="color"],
+    .settings-label-row input[type="color"] {
+      width: 30px;
+      height: 28px;
+      padding: 2px;
+      border: 1px solid var(--border-color);
+      border-radius: 4px;
+      background: var(--bg-editor);
+    }
+
+    .settings-label-row button {
+      border: 0;
+      padding: 5px 7px;
+      border-radius: 4px;
+      background: var(--link-anchor-broken-bg);
+      color: var(--link-anchor-broken-text);
+      cursor: pointer;
+    }
+
+    .settings-label-empty {
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
     .editor-stage {
       position: relative;
       width: 100%;
@@ -572,6 +809,11 @@
       word-wrap: break-word;
       overflow-wrap: break-word;
       tab-size: 4;
+    }
+
+    .editor-backdrop,
+    .editor-textarea {
+      padding-bottom: 60px;
     }
 
     .settings-panel {
@@ -669,6 +911,20 @@
       color: var(--link-anchor-broken-text);
       box-shadow: 0 0 0 1px rgba(207, 34, 46, 0.35);
       text-decoration: line-through;
+    }
+
+    .hl-anchor.broken {
+      cursor: pointer;
+    }
+
+    .editor-backdrop .hl-search-match {
+      background: rgba(234, 179, 8, 0.42);
+      box-shadow: inset 0 -0.5em rgba(234, 179, 8, 0.2);
+    }
+
+    .editor-backdrop .hl-search-current {
+      background: rgba(249, 115, 22, 0.56);
+      box-shadow: inset 0 -0.5em rgba(234, 88, 12, 0.3);
     }
 
     .link-action-bar {
@@ -852,6 +1108,59 @@
         display: inline-flex;
       }
 
+      .recent-tabs-section {
+        display: block;
+        padding: 6px 0;
+        border-bottom: 1px solid var(--border-color);
+      }
+
+      .recent-tabs-section h2 {
+        padding: 2px 10px 5px;
+        color: var(--text-muted);
+        font-size: 11px;
+        text-transform: uppercase;
+      }
+
+      .recent-tabs-section .sidebar-tab-item {
+        padding-top: 4px;
+        padding-bottom: 4px;
+      }
+
+      .topbar {
+        gap: 3px;
+        padding-right: 4px;
+      }
+
+      .topbar-left {
+        flex: 1 1 100%;
+        min-height: 36px;
+      }
+
+      .active-tab-card {
+        flex: 1;
+        padding: 3px 5px;
+      }
+
+      .topbar-right {
+        gap: 3px;
+        margin-left: auto;
+        padding: 2px 0;
+      }
+
+      .topbar-right .save-btn {
+        font-size: 0;
+        padding: 5px 7px;
+      }
+
+      .topbar-right .save-btn i {
+        font-size: 12px;
+      }
+
+      .icon-action-btn {
+        width: 28px;
+        height: 27px;
+      }
+
       .mobile-menu-btn {
         display: inline-flex;
       }
@@ -871,6 +1180,15 @@
 
       .settings-group {
         padding: 12px;
+      }
+
+      .tab-navigator {
+        grid-template-columns: 1fr;
+        max-height: 210px;
+      }
+
+      .editor-jump-controls {
+        margin-right: 8px;
       }
     }
   
