@@ -89,7 +89,7 @@
       flex-direction: column;
       height: 100%;
       z-index: 30;
-      transition: transform 0.22s ease;
+      transition: transform 0.22s ease, margin-left 0.22s ease;
     }
 
     .sidebar-brand {
@@ -208,6 +208,7 @@
     }
 
     .sidebar-tab-item {
+      position: relative;
       display: flex;
       flex-direction: column;
       gap: 2px;
@@ -291,6 +292,72 @@
     .sidebar-tab-date {
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+
+    .sidebar-label-add {
+      display: inline-flex;
+      flex: 0 0 auto;
+      align-items: center;
+      justify-content: center;
+      width: 15px;
+      height: 15px;
+      border: 1px solid var(--border-color);
+      border-radius: 50%;
+      background: var(--bg-editor);
+      color: var(--accent);
+      font-size: 12px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .sidebar-label-add:hover,
+    .sidebar-label-add[aria-expanded="true"] {
+      border-color: var(--accent);
+      background: var(--bg-tab-hover);
+    }
+
+    .sidebar-label-overflow {
+      flex: 0 0 auto;
+      color: var(--text-muted);
+      font-size: 9px;
+    }
+
+    .sidebar-label-menu {
+      position: absolute;
+      z-index: 20;
+      top: calc(100% - 3px);
+      left: 24px;
+      display: flex;
+      flex-direction: column;
+      min-width: 130px;
+      max-width: 220px;
+      max-height: 180px;
+      overflow: auto;
+      padding: 4px;
+      border: 1px solid var(--border-color);
+      border-radius: 5px;
+      background: var(--bg-sidebar);
+      box-shadow: var(--shadow-popup);
+      color: var(--text-main);
+      font-size: 11px;
+    }
+
+    .sidebar-label-menu button {
+      overflow: hidden;
+      padding: 5px 7px;
+      border: 0;
+      border-left: 3px solid transparent;
+      background: transparent;
+      color: var(--text-main);
+      cursor: pointer;
+      text-align: left;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .sidebar-label-menu button:hover,
+    .sidebar-label-menu button.selected {
+      background: var(--bg-tab-hover);
     }
 
     .recent-tabs-section {
@@ -444,16 +511,25 @@
     }
 
     .mobile-menu-btn {
-      display: none;
+      display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: 0 12px;
+      flex: 0 0 34px;
+      width: 34px;
+      min-height: 36px;
+      padding: 0;
       background: var(--bg-sidebar);
       border: none;
       border-right: 1px solid var(--border-color);
       color: var(--text-main);
       cursor: pointer;
       font-size: 15px;
+    }
+
+    @media (min-width: 769px) {
+      .sidebar.collapsed {
+        margin-left: -245px;
+      }
     }
 
     .active-tab-card {
@@ -739,6 +815,25 @@
       align-items: center;
       gap: 7px;
       margin-bottom: 7px;
+    }
+
+    .label-display-limit-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 0 0 12px;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    .label-display-limit-row input {
+      width: 72px;
+      padding: 5px 7px;
+      border: 1px solid var(--border-color);
+      border-radius: 4px;
+      background: var(--bg-editor);
+      color: var(--text-main);
     }
 
     .label-create-row input[type="text"],
@@ -1161,9 +1256,7 @@
         height: 27px;
       }
 
-      .mobile-menu-btn {
-        display: inline-flex;
-      }
+      .mobile-menu-btn { display: inline-flex; }
 
       .editor-backdrop,
       .editor-textarea {

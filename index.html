@@ -57,7 +57,7 @@
     <main class="workspace">
       <header class="topbar">
         <div class="topbar-left">
-          <button class="mobile-menu-btn" id="openSidebarBtn" title="Открыть список вкладок" aria-label="Открыть список вкладок">
+          <button class="mobile-menu-btn" id="openSidebarBtn" type="button" title="Свернуть левую панель" aria-label="Свернуть левую панель" aria-expanded="true">
             <i class="fa-solid fa-bars"></i>
           </button>
 
@@ -112,6 +112,10 @@
           </section>
           <section class="settings-group" aria-labelledby="labelsLabel">
             <h2 id="labelsLabel">Ярлыки вкладок</h2>
+            <label class="label-display-limit-row" for="labelDisplayLimitInput">
+              Ярлыков на карточке:
+              <input id="labelDisplayLimitInput" type="number" min="0" max="20" step="1" value="2" />
+            </label>
             <div class="label-create-row">
               <input id="newLabelNameInput" type="text" placeholder="Название ярлыка" aria-label="Название нового ярлыка" />
               <input id="newLabelColorInput" type="color" value="#0969da" aria-label="Цвет нового ярлыка" />

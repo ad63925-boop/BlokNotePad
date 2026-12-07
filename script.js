@@ -28,6 +28,7 @@
       const themeIcon = document.getElementById('themeIcon');
       const settingsToggleBtn = document.getElementById('settingsToggleBtn');
       const settingsPanel = document.getElementById('settingsPanel');
+      const labelDisplayLimitInput = document.getElementById('labelDisplayLimitInput');
       const newLabelNameInput = document.getElementById('newLabelNameInput');
       const newLabelColorInput = document.getElementById('newLabelColorInput');
       const addLabelBtn = document.getElementById('addLabelBtn');
@@ -83,6 +84,8 @@
         activeTabId: null,
         tabs: [],
         labels: [],
+        labelDisplayLimit: 2,
+        sidebarCollapsed: false,
         navigationHistory: [],
         navigationIndex: -1
       };
@@ -193,6 +196,10 @@
               state.labels = Array.isArray(parsed.labels) ? parsed.labels.filter(label =>
                 label && typeof label.id === 'string' && typeof label.name === 'string'
               ) : [];
+              state.labelDisplayLimit = Number.isInteger(parsed.labelDisplayLimit)
+                ? Math.max(0, Math.min(20, parsed.labelDisplayLimit))
+                : 2;
+              state.sidebarCollapsed = parsed.sidebarCollapsed === true;
               state.navigationHistory = Array.isArray(parsed.navigationHistory)
                 ? parsed.navigationHistory.filter(id => state.tabs.some(tab => tab.id === id))
                 : [];
@@ -219,6 +226,8 @@
           activeTabId: firstId,
           tabs: [makeTabRecord({ id: firstId, title: 'Вкладка', content: '', anchors: {} })],
           labels: [],
+          labelDisplayLimit: 2,
+          sidebarCollapsed: false,
           navigationHistory: [firstId],
           navigationIndex: 0
         };
@@ -775,10 +784,12 @@
         const matchCount = rawFilter
           ? getSearchRanges(tab.content, rawFilter).length + (tab.title.toLocaleLowerCase().includes(rawFilter.toLocaleLowerCase()) ? 1 : 0)
           : 0;
-        const labelsHtml = state.labels.map(label => {
-          const selected = tab.labelIds.includes(label.id);
-          return `<button type="button" class="sidebar-label-chip${selected ? ' selected' : ''}" data-label-id="${escapeAttribute(label.id)}" style="background-color:${normalizeLabelColor(label.color)}" title="${selected ? 'Убрать' : 'Добавить'} ярлык «${escapeAttribute(label.name)}»">${escapeHtml(label.name)}</button>`;
-        }).join('');
+        const assignedLabels = tab.labelIds.map(getLabel).filter(Boolean);
+        const visibleLabels = assignedLabels.slice(0, state.labelDisplayLimit);
+        const labelsHtml = visibleLabels.map(label =>
+          `<button type="button" class="sidebar-label-chip selected" data-label-id="${escapeAttribute(label.id)}" style="background-color:${normalizeLabelColor(label.color)}" title="Убрать ярлык «${escapeAttribute(label.name)}»">${escapeHtml(label.name)}</button>`
+        ).join('');
+        const hiddenLabelCount = assignedLabels.length - visibleLabels.length;
         const snippet = rawFilter && contentMatch ? buildContentSnippet(tab.content, rawFilter) : '';
         item.innerHTML = `
           <div class="sidebar-tab-row">
@@ -788,11 +799,16 @@
             ${hasUnsavedChanges && tab.id === state.activeTabId ? '<span class="sidebar-tab-dirty" title="Не сохранено"></span>' : ''}
             <button class="sidebar-tab-del" type="button" title="Закрыть вкладку" aria-label="Закрыть вкладку"><i class="fa-solid fa-xmark"></i></button>
           </div>
-          <div class="sidebar-tab-meta">${labelsHtml}<span class="sidebar-tab-date">${formatShortDate(tab.createdAt)}</span></div>
+          <div class="sidebar-tab-meta">
+            ${labelsHtml}
+            ${hiddenLabelCount ? `<span class="sidebar-label-overflow" title="Скрыто ярлыков: ${hiddenLabelCount}">+${hiddenLabelCount}</span>` : ''}
+            <button type="button" class="sidebar-label-add" title="Добавить ярлык" aria-label="Добавить ярлык" aria-expanded="false">+</button>
+            <span class="sidebar-tab-date">${formatShortDate(tab.createdAt)}</span>
+          </div>
           ${snippet ? `<div class="sidebar-tab-snippet">${snippet}</div>` : ''}
         `;
         item.addEventListener('click', event => {
-          if (event.target.closest('.sidebar-tab-del, .sidebar-label-chip')) return;
+          if (event.target.closest('.sidebar-tab-del, .sidebar-label-chip, .sidebar-label-add, .sidebar-label-menu')) return;
           switchTab(tab.id);
           closeMobileSidebar();
           if (rawFilter && contentMatch) requestAnimationFrame(() => highlightFirstSearchMatchInEditor(rawFilter));
@@ -811,6 +827,40 @@
             markDirty();
             renderSidebarTabs();
           });
+        });
+        item.querySelector('.sidebar-label-add').addEventListener('click', event => {
+          event.stopPropagation();
+          const currentMenu = item.querySelector('.sidebar-label-menu');
+          if (currentMenu) {
+            currentMenu.remove();
+            event.currentTarget.setAttribute('aria-expanded', 'false');
+            return;
+          }
+          const menu = document.createElement('div');
+          menu.className = 'sidebar-label-menu';
+          if (!state.labels.length) {
+            menu.textContent = 'Создайте ярлык в настройках';
+          } else {
+            state.labels.forEach(label => {
+              const selected = tab.labelIds.includes(label.id);
+              const option = document.createElement('button');
+              option.type = 'button';
+              option.className = selected ? 'selected' : '';
+              option.textContent = `${selected ? '✓ ' : '+ '}${label.name}`;
+              option.style.borderLeftColor = normalizeLabelColor(label.color);
+              option.addEventListener('click', menuEvent => {
+                menuEvent.stopPropagation();
+                tab.labelIds = selected
+                  ? tab.labelIds.filter(id => id !== label.id)
+                  : tab.labelIds.concat(label.id);
+                markDirty();
+                renderSidebarTabs();
+              });
+              menu.appendChild(option);
+            });
+          }
+          item.appendChild(menu);
+          event.currentTarget.setAttribute('aria-expanded', 'true');
         });
         return item;
       }
@@ -1134,6 +1184,7 @@
       function openSettings() {
         settingsOpen = true;
         settingsPanel.hidden = false;
+        labelDisplayLimitInput.value = String(state.labelDisplayLimit);
         editorStage.hidden = true;
         document.querySelector('.editor-jump-controls').hidden = true;
         tabSearchPanel.hidden = true;
@@ -1178,6 +1229,13 @@
       }
 
       function deleteTab(tabId) {
+        const closingTab = state.tabs.find(tab => tab.id === tabId);
+        if (!closingTab) return;
+        const confirmation = state.tabs.length <= 1
+          ? `Закрыть последнюю вкладку «${closingTab.title}» и очистить её текст?`
+          : `Закрыть вкладку «${closingTab.title}»?`;
+        if (!window.confirm(confirmation)) return;
+
         if (state.tabs.length <= 1) {
           const onlyTab = makeTabRecord({
             id: generateId(),
@@ -1262,7 +1320,21 @@
       // Обработчики редактора
       editorTextarea.addEventListener('input', () => {
         const activeTab = getActiveTab();
-        updateBookmarksAfterEdit(activeTab, activeTab.content, editorTextarea.value);
+        const previousContent = activeTab.content;
+        if (previousContent.length > 0 && editorTextarea.value.length === 0) {
+          if (!window.confirm('Очистить весь текст текущего документа?')) {
+            editorTextarea.value = previousContent;
+            const restorePosition = Math.min(activeTab.cursorStart || 0, previousContent.length);
+            editorTextarea.setSelectionRange(restorePosition, restorePosition);
+            renderHighlightedContent();
+            updateCurrentLineHighlight();
+            updateBookmarkButton();
+            return;
+          }
+          activeTab.bookmarks = [];
+        } else {
+          updateBookmarksAfterEdit(activeTab, previousContent, editorTextarea.value);
+        }
         activeTab.content = editorTextarea.value;
         renderHighlightedContent();
         updateCurrentLineHighlight();
@@ -1402,6 +1474,16 @@
       tabFilterInput.addEventListener('input', renderSidebarTabs);
       tabSortSelect.addEventListener('change', renderSidebarTabs);
       labelFilterSelect.addEventListener('change', renderSidebarTabs);
+      labelDisplayLimitInput.addEventListener('change', () => {
+        const value = Number(labelDisplayLimitInput.value);
+        if (!Number.isInteger(value) || value < 0 || value > 20) {
+          labelDisplayLimitInput.value = String(state.labelDisplayLimit);
+          return;
+        }
+        state.labelDisplayLimit = value;
+        markDirty();
+        renderSidebarTabs();
+      });
       addLabelBtn.addEventListener('click', addLabel);
       newLabelNameInput.addEventListener('keydown', event => {
         if (event.key === 'Enter') addLabel();
@@ -1446,14 +1528,52 @@
       function openMobileSidebar() {
         sidebar.classList.add('open');
         mobileBackdrop.classList.add('visible');
+        updateSidebarToggle();
       }
 
       function closeMobileSidebar() {
         sidebar.classList.remove('open');
         mobileBackdrop.classList.remove('visible');
+        updateSidebarToggle();
       }
 
-      openSidebarBtn.addEventListener('click', openMobileSidebar);
+      function updateSidebarToggle() {
+        const isMobile = window.matchMedia('(max-width: 768px)').matches;
+        const isOpen = isMobile ? sidebar.classList.contains('open') : !sidebar.classList.contains('collapsed');
+        const icon = openSidebarBtn.querySelector('i');
+        icon.className = isMobile
+          ? (isOpen ? 'fa-solid fa-xmark' : 'fa-solid fa-bars')
+          : (isOpen ? 'fa-solid fa-chevron-left' : 'fa-solid fa-chevron-right');
+        const title = isOpen ? 'Свернуть левую панель' : 'Развернуть левую панель';
+        openSidebarBtn.title = title;
+        openSidebarBtn.setAttribute('aria-label', title);
+        openSidebarBtn.setAttribute('aria-expanded', String(isOpen));
+      }
+
+      function syncSidebarState() {
+        if (window.matchMedia('(max-width: 768px)').matches) {
+          sidebar.classList.remove('collapsed');
+        } else {
+          sidebar.classList.remove('open');
+          mobileBackdrop.classList.remove('visible');
+          sidebar.classList.toggle('collapsed', state.sidebarCollapsed);
+        }
+        updateSidebarToggle();
+      }
+
+      function toggleSidebar() {
+        if (window.matchMedia('(max-width: 768px)').matches) {
+          if (sidebar.classList.contains('open')) closeMobileSidebar();
+          else openMobileSidebar();
+          return;
+        }
+        state.sidebarCollapsed = !state.sidebarCollapsed;
+        sidebar.classList.toggle('collapsed', state.sidebarCollapsed);
+        updateSidebarToggle();
+        persistToStorage(true, state.sidebarCollapsed ? 'Панель свернута' : 'Панель развернута');
+      }
+
+      openSidebarBtn.addEventListener('click', toggleSidebar);
       closeSidebarBtn.addEventListener('click', closeMobileSidebar);
       mobileBackdrop.addEventListener('click', closeMobileSidebar);
 
@@ -1497,11 +1617,16 @@
             state.labels = Array.isArray(parsed.labels) ? parsed.labels.filter(label =>
               label && typeof label.id === 'string' && typeof label.name === 'string'
             ) : [];
+            state.labelDisplayLimit = Number.isInteger(parsed.labelDisplayLimit)
+              ? Math.max(0, Math.min(20, parsed.labelDisplayLimit))
+              : 2;
+            state.sidebarCollapsed = parsed.sidebarCollapsed === true;
             state.activeTabId = state.tabs.some(t => t.id === parsed.activeTabId)
               ? parsed.activeTabId
               : state.tabs[0].id;
             state.navigationHistory = [state.activeTabId];
             state.navigationIndex = 0;
+            syncSidebarState();
 
             applyTheme(state.theme);
             switchTab(state.activeTabId);
@@ -1538,6 +1663,7 @@
       });
 
       window.addEventListener('resize', () => {
+        syncSidebarState();
         syncEditorHeight();
         updateCurrentLineHighlight();
       });
@@ -1546,6 +1672,7 @@
       editorFontSize = loadEditorFontSize();
       applyEditorFontSize();
       loadState();
+      syncSidebarState();
       applyTheme(state.theme);
       renderLastSavedInfo();
       switchTab(state.activeTabId);
