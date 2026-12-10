@@ -24,6 +24,7 @@
       const closeActiveTabBtn = document.getElementById('closeActiveTabBtn');
       const manualSaveBtn = document.getElementById('manualSaveBtn');
       const insertAnchorBtn = document.getElementById('insertAnchorBtn');
+      const insertTopicBtn = document.getElementById('insertTopicBtn');
       const themeToggleBtn = document.getElementById('themeToggleBtn');
       const themeIcon = document.getElementById('themeIcon');
       const settingsToggleBtn = document.getElementById('settingsToggleBtn');
@@ -76,6 +77,7 @@
       const linkActionLabel = document.getElementById('linkActionLabel');
       const linkActionGoBtn = document.getElementById('linkActionGoBtn');
       const mentionPopup = document.getElementById('mentionPopup');
+      const bubbleToolbar = document.getElementById('bubbleToolbar');
       const toastContainer = document.getElementById('toastContainer');
 
       // Состояние приложения
@@ -118,6 +120,20 @@
           id: tab.id || generateId(),
           title: typeof tab.title === 'string' && tab.title.trim() ? tab.title : 'Вкладка',
           content: typeof tab.content === 'string' ? tab.content : '',
+          formats: Array.isArray(tab.formats) ? tab.formats
+            .filter(format => Number.isInteger(format.start) && Number.isInteger(format.end) && format.end > format.start)
+            .map(format => ({
+              id: typeof format.id === 'string' ? format.id : generateId(),
+              start: Math.max(0, format.start),
+              end: format.end,
+              bold: format.bold === true,
+              italic: format.italic === true,
+              underline: format.underline === true,
+              strike: format.strike === true,
+              code: format.code === true,
+              color: typeof format.color === 'string' ? format.color : null,
+              bg: typeof format.bg === 'string' ? format.bg : null
+            })) : [],
           anchors: tab.anchors && typeof tab.anchors === 'object' ? tab.anchors : {},
           labelIds: Array.isArray(tab.labelIds) ? tab.labelIds.filter(id => typeof id === 'string') : [],
           createdAt: tab.createdAt || new Date().toISOString(),
@@ -357,6 +373,246 @@
         return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       }
 
+      function cloneFormat(format, start = format.start, end = format.end) {
+        return {
+          id: generateId(),
+          start,
+          end,
+          bold: format.bold === true,
+          italic: format.italic === true,
+          underline: format.underline === true,
+          strike: format.strike === true,
+          code: format.code === true,
+          color: format.color || null,
+          bg: format.bg || null
+        };
+      }
+
+      function formatHasStyle(format) {
+        return format.bold || format.italic || format.underline || format.strike ||
+          format.code || Boolean(format.color) || Boolean(format.bg);
+      }
+
+      function normalizeFormats(formats) {
+        const sorted = formats
+          .filter(format => Number.isInteger(format.start) && Number.isInteger(format.end) &&
+            format.end > format.start && formatHasStyle(format))
+          .sort((a, b) => a.start - b.start || a.end - b.end);
+        const boundaries = new Set([0]);
+        sorted.forEach(format => {
+          boundaries.add(format.start);
+          boundaries.add(format.end);
+        });
+        const points = Array.from(boundaries).sort((a, b) => a - b);
+        const segments = [];
+        for (let index = 0; index < points.length - 1; index++) {
+          const start = points[index];
+          const end = points[index + 1];
+          if (end <= start) continue;
+          const overlapping = sorted.filter(format => format.start < end && format.end > start);
+          if (!overlapping.length) continue;
+          const combined = {
+            id: generateId(),
+            start,
+            end,
+            bold: overlapping.some(format => format.bold),
+            italic: overlapping.some(format => format.italic),
+            underline: overlapping.some(format => format.underline),
+            strike: overlapping.some(format => format.strike),
+            code: overlapping.some(format => format.code),
+            color: overlapping.find(format => format.color)?.color || null,
+            bg: overlapping.find(format => format.bg)?.bg || null
+          };
+          segments.push(combined);
+        }
+        const merged = [];
+        segments.forEach(format => {
+          const previous = merged[merged.length - 1];
+          if (previous && previous.end === format.start &&
+              previous.bold === format.bold && previous.italic === format.italic &&
+              previous.underline === format.underline && previous.strike === format.strike &&
+              previous.code === format.code && previous.color === format.color && previous.bg === format.bg) {
+            previous.end = format.end;
+          } else {
+            merged.push(format);
+          }
+        });
+        return merged;
+      }
+
+      function applyRangeFormat(start, end, patch, clear = false) {
+        const tab = getActiveTab();
+        if (!tab || end <= start) return;
+        const nextFormats = [];
+        tab.formats.forEach(format => {
+          if (format.end <= start || format.start >= end) {
+            nextFormats.push(cloneFormat(format));
+            return;
+          }
+          if (format.start < start) nextFormats.push(cloneFormat(format, format.start, start));
+          if (format.end > end) nextFormats.push(cloneFormat(format, end, format.end));
+        });
+        if (!clear) {
+          const boundaries = new Set([start, end]);
+          tab.formats.forEach(format => {
+            if (format.start > start && format.start < end) boundaries.add(format.start);
+            if (format.end > start && format.end < end) boundaries.add(format.end);
+          });
+          const points = Array.from(boundaries).sort((a, b) => a - b);
+          for (let index = 0; index < points.length - 1; index++) {
+            const segmentStart = points[index];
+            const segmentEnd = points[index + 1];
+            const overlapping = tab.formats.filter(format =>
+              format.start < segmentEnd && format.end > segmentStart
+            );
+            const range = {
+              id: generateId(),
+              start: segmentStart,
+              end: segmentEnd,
+              bold: overlapping.some(format => format.bold),
+              italic: overlapping.some(format => format.italic),
+              underline: overlapping.some(format => format.underline),
+              strike: overlapping.some(format => format.strike),
+              code: overlapping.some(format => format.code),
+              color: overlapping.find(format => format.color)?.color || null,
+              bg: overlapping.find(format => format.bg)?.bg || null
+            };
+            Object.assign(range, patch);
+            if (formatHasStyle(range)) nextFormats.push(range);
+          }
+        }
+        tab.formats = normalizeFormats(nextFormats);
+        editorTextarea.focus();
+        renderHighlightedContent();
+        markDirty();
+        updateBubbleToolbar();
+      }
+
+      function toggleRangeFormat(property) {
+        const start = editorTextarea.selectionStart;
+        const end = editorTextarea.selectionEnd;
+        if (end <= start) return;
+        const tab = getActiveTab();
+        let covered = true;
+        for (let position = start; position < end; position++) {
+          const format = tab.formats.find(item => item.start <= position && item.end > position);
+          if (!format || !format[property]) {
+            covered = false;
+            break;
+          }
+        }
+        applyRangeFormat(start, end, { [property]: !covered });
+      }
+
+      function updateFormatsAfterEdit(tab, previousContent, nextContent) {
+        let prefix = 0;
+        while (prefix < previousContent.length && prefix < nextContent.length &&
+          previousContent[prefix] === nextContent[prefix]) prefix++;
+        let suffix = 0;
+        while (suffix < previousContent.length - prefix && suffix < nextContent.length - prefix &&
+          previousContent[previousContent.length - 1 - suffix] === nextContent[nextContent.length - 1 - suffix]) suffix++;
+        const oldChangeEnd = previousContent.length - suffix;
+        const insertedLength = nextContent.length - suffix - prefix;
+        const delta = nextContent.length - previousContent.length;
+
+        tab.formats = tab.formats.map(format => {
+          let start = format.start;
+          let end = format.end;
+          if (prefix === oldChangeEnd) {
+            if (start >= prefix) start += delta;
+            if (end >= prefix) end += delta;
+          } else {
+            if (start >= oldChangeEnd) start += delta;
+            else if (start > prefix) start = prefix;
+
+            if (end <= prefix) {
+              // unchanged
+            } else if (end >= oldChangeEnd) {
+              end += delta;
+            } else {
+              end = prefix + insertedLength;
+            }
+          }
+          return { ...format, start: Math.max(0, start), end: Math.max(0, end) };
+        }).filter(format => format.end > format.start)
+          .map(format => ({ ...format, end: Math.min(format.end, nextContent.length), start: Math.min(format.start, nextContent.length) }));
+        tab.formats = normalizeFormats(tab.formats);
+      }
+
+      function positionBubbleToolbar() {
+        if (bubbleToolbar.hidden) return;
+        const rect = bubbleToolbar.getBoundingClientRect();
+        const margin = 8;
+        const left = Math.max(margin, Math.min(rect.left, window.innerWidth - rect.width - margin));
+        const top = Math.max(margin, Math.min(rect.top, window.innerHeight - rect.height - margin));
+        bubbleToolbar.style.left = `${left}px`;
+        bubbleToolbar.style.top = `${top}px`;
+      }
+
+      function updateBubbleToolbar() {
+        const start = editorTextarea.selectionStart;
+        const end = editorTextarea.selectionEnd;
+        if (settingsOpen || end <= start || document.activeElement !== editorTextarea) {
+          bubbleToolbar.hidden = true;
+          return;
+        }
+        bubbleToolbar.hidden = false;
+        bubbleToolbar.style.visibility = 'hidden';
+        bubbleToolbar.style.left = '0px';
+        bubbleToolbar.style.top = '0px';
+        bubbleToolbar.offsetWidth;
+
+        const textareaRect = editorTextarea.getBoundingClientRect();
+        const computed = getComputedStyle(editorTextarea);
+        const mirror = document.createElement('div');
+        mirror.style.position = 'fixed';
+        mirror.style.visibility = 'hidden';
+        mirror.style.pointerEvents = 'none';
+        mirror.style.left = `${textareaRect.left}px`;
+        mirror.style.top = `${textareaRect.top}px`;
+        mirror.style.width = `${editorTextarea.clientWidth}px`;
+        mirror.style.padding = computed.padding;
+        mirror.style.border = '0';
+        mirror.style.font = computed.font;
+        mirror.style.lineHeight = computed.lineHeight;
+        mirror.style.letterSpacing = computed.letterSpacing;
+        mirror.style.wordSpacing = computed.wordSpacing;
+        mirror.style.whiteSpace = 'pre-wrap';
+        mirror.style.overflowWrap = 'break-word';
+        mirror.style.wordWrap = 'break-word';
+        mirror.style.tabSize = computed.tabSize;
+        const text = editorTextarea.value;
+        mirror.textContent = text.slice(0, end);
+        const marker = document.createElement('span');
+        marker.textContent = '|';
+        mirror.appendChild(marker);
+        document.body.appendChild(mirror);
+        const markerRect = marker.getBoundingClientRect();
+        mirror.remove();
+
+        const toolbarRect = bubbleToolbar.getBoundingClientRect();
+        const margin = 8;
+        let left = markerRect.left - toolbarRect.width / 2;
+        let top = markerRect.top - toolbarRect.height - 8;
+        if (top < margin) top = markerRect.bottom + 8;
+        left = Math.max(margin, Math.min(left, window.innerWidth - toolbarRect.width - margin));
+        top = Math.max(margin, Math.min(top, window.innerHeight - toolbarRect.height - margin));
+        bubbleToolbar.style.left = `${left}px`;
+        bubbleToolbar.style.top = `${top}px`;
+        bubbleToolbar.style.visibility = 'visible';
+
+        const tab = getActiveTab();
+        bubbleToolbar.querySelectorAll('[data-format]').forEach(button => {
+          const property = button.dataset.format;
+          if (property === 'clear') {
+            button.classList.remove('active');
+            return;
+          }
+          const sample = tab.formats.find(format => format.start < end && format.end > start);
+          button.classList.toggle('active', Boolean(sample && sample[property]));
+        });
+      }
+
       // Сбор известных якорей @Имя вкладки с привязкой к targetId
       function getAnchorLookup(tab) {
         const list = [];
@@ -422,6 +678,9 @@
         searchMatches.forEach((range, index) => {
           ranges.push({ start: range.start, end: range.end, classes: [index === currentSearchMatchIndex ? 'hl-search-current' : 'hl-search-match'] });
         });
+        tab.formats.forEach(format => {
+          ranges.push({ start: format.start, end: format.end, classes: [], format });
+        });
         const boundaries = new Set([0, text.length]);
         ranges.forEach(range => {
           boundaries.add(range.start);
@@ -434,10 +693,28 @@
           const end = sorted[index + 1];
           if (end <= start) continue;
           const classes = new Set();
+          let style = '';
           ranges.filter(range => range.start <= start && range.end >= end)
-            .forEach(range => range.classes.forEach(className => classes.add(className)));
+            .forEach(range => {
+              range.classes.forEach(className => classes.add(className));
+              if (range.format) {
+                if (range.format.bold) style += 'font-weight:700;';
+                if (range.format.italic) style += 'font-style:italic;';
+                if (range.format.underline || range.format.strike) {
+                  const decorations = [
+                    range.format.underline ? 'underline' : '',
+                    range.format.strike ? 'line-through' : ''
+                  ].filter(Boolean).join(' ');
+                  style += `text-decoration-line:${decorations};`;
+                }
+                 if (range.format.code) style += 'font-family:Consolas,"Courier New",monospace;background:rgba(127,127,127,.14);box-shadow:0 0 0 1px rgba(127,127,127,.35);border-radius:3px;';
+                if (range.format.color) style += `color:${range.format.color};`;
+                if (range.format.bg) style += `background:${range.format.bg};`;
+              }
+            });
           const content = escapeHtml(text.slice(start, end));
-          resultHtml += classes.size ? `<span class="${Array.from(classes).join(' ')}">${content}</span>` : content;
+          const styleAttr = style ? ` style="${style}"` : '';
+          resultHtml += (classes.size || style) ? `<span${classes.size ? ` class="${Array.from(classes).join(' ')}"` : ''}${styleAttr}>${content}</span>` : content;
         }
         if (text.endsWith('\n')) resultHtml += ' ';
         editorBackdrop.innerHTML = resultHtml;
@@ -1121,7 +1398,7 @@
         const currentLine = editorTextarea.value.slice(0, editorTextarea.selectionStart || 0).split('\n').length - 1;
         const active = tab.bookmarks.some(bookmark => bookmark.lineIndex === currentLine);
         bookmarkToggleBtn.classList.toggle('active', active);
-        bookmarkToggleBtn.title = active ? 'Снять закладку с текущей строки (Ctrl+B)' : 'Поставить закладку на текущую строку (Ctrl+B)';
+        bookmarkToggleBtn.title = active ? 'Снять закладку с текущей строки (Ctrl+Shift+B)' : 'Поставить закладку на текущую строку (Ctrl+Shift+B)';
       }
 
       function toggleBookmark() {
@@ -1332,8 +1609,10 @@
             return;
           }
           activeTab.bookmarks = [];
+          activeTab.formats = [];
         } else {
           updateBookmarksAfterEdit(activeTab, previousContent, editorTextarea.value);
+          updateFormatsAfterEdit(activeTab, previousContent, editorTextarea.value);
         }
         activeTab.content = editorTextarea.value;
         renderHighlightedContent();
@@ -1369,7 +1648,11 @@
       editorTextarea.addEventListener('select', () => {
         updateBookmarkButton();
         saveEditorLocation();
+        requestAnimationFrame(updateBubbleToolbar);
       });
+      editorTextarea.addEventListener('mouseup', () => requestAnimationFrame(updateBubbleToolbar));
+      editorTextarea.addEventListener('keyup', () => requestAnimationFrame(updateBubbleToolbar));
+      editorTextarea.addEventListener('touchend', () => requestAnimationFrame(updateBubbleToolbar));
 
       editorTextarea.addEventListener('keydown', (e) => {
         if (mentionState.active) {
@@ -1404,9 +1687,21 @@
           e.preventDefault();
           persistToStorage(false, 'Сохранено вручную (Ctrl+S)');
         }
-        if ((e.ctrlKey || e.altKey) && e.key.toLowerCase() === 'b') {
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'b') {
           e.preventDefault();
           toggleBookmark();
+        }
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'b') {
+          e.preventDefault();
+          toggleRangeFormat('bold');
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'i') {
+          e.preventDefault();
+          toggleRangeFormat('italic');
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'u') {
+          e.preventDefault();
+          toggleRangeFormat('underline');
         }
         if (e.altKey && e.key === 'ArrowLeft') {
           e.preventDefault();
@@ -1426,13 +1721,66 @@
         editorTextarea.focus();
         const pos = editorTextarea.selectionStart;
         const text = editorTextarea.value;
+        const activeTab = getActiveTab();
         const prefix = pos > 0 && !/[\s(\[{"'«]/.test(text[pos - 1]) ? ' @' : '@';
         editorTextarea.value = text.slice(0, pos) + prefix + text.slice(pos);
+        updateFormatsAfterEdit(activeTab, text, editorTextarea.value);
+        activeTab.content = editorTextarea.value;
         const newPos = pos + prefix.length;
         editorTextarea.setSelectionRange(newPos, newPos);
         handleMentionAutocomplete();
         renderHighlightedContent();
         updateCurrentLineHighlight();
+      });
+
+      insertTopicBtn.addEventListener('click', () => {
+        editorTextarea.focus();
+        const pos = editorTextarea.selectionStart;
+        const text = editorTextarea.value;
+        const activeTab = getActiveTab();
+        const lineStart = text.lastIndexOf('\n', pos - 1) + 1;
+        const prefix = pos === lineStart ? '#' : (pos > 0 && /[\s]/.test(text[pos - 1]) ? '#' : ' #');
+        editorTextarea.value = text.slice(0, pos) + prefix + text.slice(pos);
+        updateFormatsAfterEdit(activeTab, text, editorTextarea.value);
+        const newPos = pos + prefix.length;
+        editorTextarea.setSelectionRange(newPos, newPos);
+        activeTab.content = editorTextarea.value;
+        renderHighlightedContent();
+        updateCurrentLineHighlight();
+        markDirty();
+      });
+
+      bubbleToolbar.addEventListener('mousedown', event => event.preventDefault());
+      bubbleToolbar.querySelectorAll('[data-format]').forEach(button => {
+        button.addEventListener('click', () => {
+          const format = button.dataset.format;
+          if (format === 'clear') {
+            applyRangeFormat(editorTextarea.selectionStart, editorTextarea.selectionEnd, {}, true);
+          } else {
+            toggleRangeFormat(format);
+          }
+        });
+      });
+      bubbleToolbar.querySelectorAll('[data-color]').forEach(button => {
+        button.addEventListener('click', () => {
+          const start = editorTextarea.selectionStart;
+          const end = editorTextarea.selectionEnd;
+          const color = button.dataset.color === 'reset' ? null : button.dataset.color;
+          applyRangeFormat(start, end, { color });
+        });
+      });
+      bubbleToolbar.querySelectorAll('[data-bg]').forEach(button => {
+        button.addEventListener('click', () => {
+          const start = editorTextarea.selectionStart;
+          const end = editorTextarea.selectionEnd;
+          const bg = button.dataset.bg === 'reset' ? null : button.dataset.bg;
+          applyRangeFormat(start, end, { bg });
+        });
+      });
+      document.addEventListener('mousedown', event => {
+        if (!bubbleToolbar.hidden && !bubbleToolbar.contains(event.target) && event.target !== editorTextarea) {
+          bubbleToolbar.hidden = true;
+        }
       });
 
       function toggleTheme() {

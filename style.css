@@ -751,6 +751,9 @@
     }
 
     .tab-navigator {
+      position: sticky;
+      z-index: 9;
+      top: 0;
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 8px;
@@ -895,7 +898,7 @@
       min-height: 100%;
       border: none;
       outline: none;
-      font-family: var(--font-sans);
+      font-family: Consolas, "Courier New", monospace;
       font-size: var(--editor-font-size);
       line-height: 1.55;
       letter-spacing: 0;
@@ -1020,6 +1023,54 @@
     .editor-backdrop .hl-search-current {
       background: rgba(249, 115, 22, 0.56);
       box-shadow: inset 0 -0.5em rgba(234, 88, 12, 0.3);
+    }
+
+    .bubble-toolbar {
+      position: fixed;
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-width: calc(100vw - 16px);
+      padding: 5px;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      background: var(--bg-sidebar);
+      box-shadow: var(--shadow-popup);
+    }
+    .bubble-toolbar[hidden] { display: none; }
+    .bubble-toolbar-row {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      white-space: nowrap;
+    }
+    .bubble-tool, .bubble-color, .bubble-mark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 29px;
+      height: 27px;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      background: var(--bg-editor);
+      color: var(--text-main);
+      cursor: pointer;
+      font-size: 12px;
+      line-height: 1;
+    }
+    .bubble-tool:hover, .bubble-color:hover, .bubble-mark:hover, .bubble-tool.active {
+      border-color: var(--accent);
+      background: var(--bg-tab-hover);
+    }
+    .bubble-code { width: 38px; font-family: Consolas, "Courier New", monospace; }
+    .bubble-clear { width: 31px; color: var(--link-anchor-broken-text); }
+    .bubble-mark, .bubble-mark-reset { width: 27px; border: 1px solid var(--border-light); }
+    .bubble-mark-reset, .bubble-color-reset {
+      background: var(--bg-editor);
+      color: var(--text-main);
+      font-weight: 700;
     }
 
     .link-action-bar {

@@ -71,7 +71,7 @@
 
           <button class="topbar-plus-btn" id="topbarAddTabBtn" title="Новая вкладка" aria-label="Новая вкладка">+</button>
           <button class="icon-action-btn" id="tabSearchToggleBtn" title="Поиск по текущей вкладке" aria-label="Открыть поиск по вкладке"><i class="fa-solid fa-magnifying-glass"></i></button>
-          <button class="icon-action-btn" id="bookmarkToggleBtn" title="Поставить/снять закладку на текущей строке (Ctrl+B)" aria-label="Закладка текущей строки"><i class="fa-regular fa-bookmark"></i></button>
+          <button class="icon-action-btn" id="bookmarkToggleBtn" title="Поставить/снять закладку на текущей строке (Ctrl+Shift+B)" aria-label="Закладка текущей строки"><i class="fa-regular fa-bookmark"></i></button>
           <button class="icon-action-btn" id="navigatorToggleBtn" title="Навигатор по вкладке" aria-label="Открыть навигатор"><i class="fa-solid fa-list"></i></button>
         </div>
 
@@ -83,6 +83,9 @@
           </button>
           <button class="icon-action-btn" id="insertAnchorBtn" title="Вставить якорную ссылку на вкладку (@)" aria-label="Вставить якорную ссылку">
             <i class="fa-solid fa-at"></i>
+          </button>
+          <button class="icon-action-btn" id="insertTopicBtn" title="Вставить метку темы (#)" aria-label="Вставить метку темы">
+            <i class="fa-solid fa-hashtag"></i>
           </button>
           <button class="icon-action-btn" id="themeToggleBtn" title="Переключить светлую/тёмную тему" aria-label="Переключить тему">
             <i class="fa-solid fa-moon" id="themeIcon"></i>
@@ -190,6 +193,36 @@
 
   <!-- Выпадающий список автоподсказки при вводе @ -->
   <div class="mention-popup" id="mentionPopup"></div>
+
+  <!-- Всплывающая панель форматирования выделенного текста -->
+  <div class="bubble-toolbar" id="bubbleToolbar" role="toolbar" aria-label="Форматирование текста" hidden>
+    <div class="bubble-toolbar-row">
+      <button type="button" class="bubble-tool bubble-format-bold" data-format="bold" title="Жирный (Ctrl+B)"><b>B</b></button>
+      <button type="button" class="bubble-tool bubble-format-italic" data-format="italic" title="Курсив (Ctrl+I)"><i>I</i></button>
+      <button type="button" class="bubble-tool bubble-format-underline" data-format="underline" title="Подчёркнутый (Ctrl+U)"><u>U</u></button>
+      <button type="button" class="bubble-tool" data-format="strike" title="Зачёркнутый"><s>S</s></button>
+      <button type="button" class="bubble-tool bubble-code" data-format="code" title="Встроенный код">&lt;/&gt;</button>
+      <button type="button" class="bubble-tool bubble-clear" data-format="clear" title="Очистить стиль">
+        <i class="fa-solid fa-text-slash"></i>
+      </button>
+    </div>
+    <div class="bubble-toolbar-row bubble-colors" aria-label="Цвет текста">
+      <button type="button" class="bubble-color bubble-color-reset" data-color="reset" title="Сбросить цвет текста">A×</button>
+      <button type="button" class="bubble-color" data-color="#dc2626" style="color:#dc2626" title="Красный">A</button>
+      <button type="button" class="bubble-color" data-color="#2563eb" style="color:#2563eb" title="Синий">A</button>
+      <button type="button" class="bubble-color" data-color="#16a34a" style="color:#16a34a" title="Зелёный">A</button>
+      <button type="button" class="bubble-color" data-color="#9333ea" style="color:#9333ea" title="Фиолетовый">A</button>
+      <button type="button" class="bubble-color" data-color="#ea580c" style="color:#ea580c" title="Оранжевый">A</button>
+    </div>
+    <div class="bubble-toolbar-row bubble-colors" aria-label="Цвет фона">
+      <button type="button" class="bubble-mark bubble-mark-reset" data-bg="reset" title="Сбросить фон">×</button>
+      <button type="button" class="bubble-mark" data-bg="#fef08a" style="background:#fef08a" title="Жёлтый"></button>
+      <button type="button" class="bubble-mark" data-bg="#bbf7d0" style="background:#bbf7d0" title="Зелёный"></button>
+      <button type="button" class="bubble-mark" data-bg="#bae6fd" style="background:#bae6fd" title="Голубой"></button>
+      <button type="button" class="bubble-mark" data-bg="#fbcfe8" style="background:#fbcfe8" title="Розовый"></button>
+      <button type="button" class="bubble-mark" data-bg="#e9d5ff" style="background:#e9d5ff" title="Лиловый"></button>
+    </div>
+  </div>
 
   <!-- Уведомления -->
   <div class="toast-container" id="toastContainer"></div>
