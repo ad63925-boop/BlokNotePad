@@ -3,6 +3,8 @@
       const FONT_SIZE_KEY = `${STORAGE_KEY}_font_size`;
       const LAST_SAVED_KEY = `${STORAGE_KEY}_last_saved`;
       const AUTOSAVE_DELAY_MS = 10000;
+      const BACKUP_REMINDER_DELAY_MS = 5 * 60 * 1000;
+      const BACKUP_REMINDER_LATER_MS = 3 * 60 * 1000;
       const DEFAULT_EDITOR_FONT_SIZE = 15;
       const MIN_EDITOR_FONT_SIZE = 10;
       const MAX_EDITOR_FONT_SIZE = 32;
@@ -13,6 +15,7 @@
       const mobileBackdrop = document.getElementById('mobileBackdrop');
       const openSidebarBtn = document.getElementById('openSidebarBtn');
       const closeSidebarBtn = document.getElementById('closeSidebarBtn');
+      const notebookTitleInput = document.getElementById('notebookTitleInput');
       const tabFilterInput = document.getElementById('tabFilterInput');
       const clearSearchBtn = document.getElementById('clearSearchBtn');
       const tabSortSelect = document.getElementById('tabSortSelect');
@@ -47,9 +50,12 @@
       const editorTextarea = document.getElementById('editorTextarea');
       const tabSearchPanel = document.getElementById('tabSearchPanel');
       const tabSearchInput = document.getElementById('tabSearchInput');
+      const tabReplaceInput = document.getElementById('tabReplaceInput');
       const tabSearchCount = document.getElementById('tabSearchCount');
       const tabSearchPrevBtn = document.getElementById('tabSearchPrevBtn');
       const tabSearchNextBtn = document.getElementById('tabSearchNextBtn');
+      const replaceCurrentBtn = document.getElementById('replaceCurrentBtn');
+      const replaceAllBtn = document.getElementById('replaceAllBtn');
       const tabSearchToggleBtn = document.getElementById('tabSearchToggleBtn');
       const bookmarkToggleBtn = document.getElementById('bookmarkToggleBtn');
       const navigatorToggleBtn = document.getElementById('navigatorToggleBtn');
@@ -79,9 +85,14 @@
       const mentionPopup = document.getElementById('mentionPopup');
       const bubbleToolbar = document.getElementById('bubbleToolbar');
       const toastContainer = document.getElementById('toastContainer');
+      const backupReminderBackdrop = document.getElementById('backupReminderBackdrop');
+      const backupReminder = document.getElementById('backupReminder');
+      const backupReminderOkBtn = document.getElementById('backupReminderOkBtn');
+      const backupReminderLaterBtn = document.getElementById('backupReminderLaterBtn');
 
       // Состояние приложения
       let state = {
+        notebookTitle: 'Блокнот',
         theme: 'light',
         activeTabId: null,
         tabs: [],
@@ -97,6 +108,8 @@
       let settingsOpen = false;
       let editorFontSize = DEFAULT_EDITOR_FONT_SIZE;
       let autosaveTimer = null;
+      let backupReminderTimer = null;
+      let isApplyingSearchReplacement = false;
       let mentionState = {
         active: false,
         startIndex: -1,
@@ -207,6 +220,9 @@
           if (raw) {
             const parsed = JSON.parse(raw);
             if (parsed && Array.isArray(parsed.tabs) && parsed.tabs.length > 0) {
+              state.notebookTitle = typeof parsed.notebookTitle === 'string' && parsed.notebookTitle.trim()
+                ? parsed.notebookTitle.trim()
+                : 'Блокнот';
               state.theme = parsed.theme === 'dark' ? 'dark' : 'light';
               state.tabs = parsed.tabs.map(makeTabRecord);
               state.labels = Array.isArray(parsed.labels) ? parsed.labels.filter(label =>
@@ -238,6 +254,7 @@
 
         const firstId = generateId();
         state = {
+          notebookTitle: 'Блокнот',
           theme: 'light',
           activeTabId: firstId,
           tabs: [makeTabRecord({ id: firstId, title: 'Вкладка', content: '', anchors: {} })],
@@ -301,7 +318,7 @@
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
           const savedTab = state.tabs.find(tab => tab.id === lastChangedTabId) || getActiveTab();
           localStorage.setItem(LAST_SAVED_KEY, JSON.stringify({
-            title: savedTab ? savedTab.title : 'Блокнот',
+            title: state.notebookTitle || (savedTab ? savedTab.title : 'Блокнот'),
             savedAt: new Date().toISOString()
           }));
           renderLastSavedInfo();
@@ -341,11 +358,31 @@
         if (autosaveTimer) {
           clearTimeout(autosaveTimer);
         }
+        scheduleBackupReminder(BACKUP_REMINDER_DELAY_MS);
         autosaveTimer = setTimeout(() => {
           if (hasUnsavedChanges) {
             persistToStorage(false, 'Автосохранение выполнено');
           }
         }, AUTOSAVE_DELAY_MS);
+      }
+
+      function scheduleBackupReminder(delay) {
+        if (backupReminderTimer) clearTimeout(backupReminderTimer);
+        backupReminder.hidden = true;
+        backupReminderBackdrop.hidden = true;
+        backupReminderTimer = setTimeout(() => {
+          backupReminder.hidden = false;
+          backupReminderBackdrop.hidden = false;
+          backupReminderOkBtn.focus();
+        }, delay);
+      }
+
+      function downloadJsonBackup() {
+        const now = new Date();
+        const pad = value => String(value).padStart(2, '0');
+        const dateTag = `${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${String(now.getFullYear()).slice(-2)}_${pad(now.getHours())}-${pad(now.getMinutes())}`;
+        const jsonStr = JSON.stringify(state, null, 2);
+        downloadFile(`bloknot_${dateTag}.json`, jsonStr, 'application/json;charset=utf-8');
       }
 
       function applyTheme(theme) {
@@ -767,6 +804,37 @@
         editorTextarea.setSelectionRange(match.start, match.end);
         updateCurrentLineHighlight();
         editorWrapper.scrollTo({ top: Math.max(0, currentLineHighlight.offsetTop - editorWrapper.clientHeight / 3), behavior: 'smooth' });
+      }
+
+      function replaceSearchMatch(match) {
+        editorTextarea.setRangeText(tabReplaceInput.value, match.start, match.end, 'end');
+        isApplyingSearchReplacement = true;
+        try {
+          editorTextarea.dispatchEvent(new Event('input', { bubbles: true }));
+        } finally {
+          isApplyingSearchReplacement = false;
+        }
+      }
+
+      function replaceCurrentSearchMatch() {
+        if (!searchMatches.length) {
+          showToast('Нет совпадений для замены');
+          return;
+        }
+        replaceSearchMatch(searchMatches[currentSearchMatchIndex]);
+        showToast('Совпадение заменено', 'success');
+      }
+
+      function replaceAllSearchMatches() {
+        if (!searchMatches.length) {
+          showToast('Нет совпадений для замены');
+          return;
+        }
+        const matches = [...searchMatches].reverse();
+        matches.forEach(replaceSearchMatch);
+        currentSearchMatchIndex = 0;
+        refreshTabSearch();
+        showToast(`Заменено совпадений: ${matches.length}`, 'success');
       }
 
       function syncEditorHeight() {
@@ -1224,6 +1292,8 @@
         settingsToggleBtn.setAttribute('aria-pressed', 'false');
         state.activeTabId = target.id;
         renderedTabId = target.id;
+        notebookTitleInput.value = state.notebookTitle || 'Блокнот';
+        document.title = `${notebookTitleInput.value} — Многовкладочный редактор`;
         activeTabTitleInput.value = target.title;
         editorTextarea.value = target.content;
         const targetScrollTop = target.scrollTop || 0;
@@ -1581,6 +1651,20 @@
         }
       });
 
+      notebookTitleInput.addEventListener('input', () => {
+        const title = notebookTitleInput.value.trim();
+        if (!title) return;
+        state.notebookTitle = title;
+        document.title = `${title} — Многовкладочный редактор`;
+        markDirty();
+      });
+
+      notebookTitleInput.addEventListener('blur', () => {
+        if (!notebookTitleInput.value.trim()) {
+          notebookTitleInput.value = state.notebookTitle || 'Блокнот';
+        }
+      });
+
       window.addEventListener('pagehide', () => {
         saveEditorLocation();
         if (hasUnsavedChanges) {
@@ -1598,7 +1682,7 @@
       editorTextarea.addEventListener('input', () => {
         const activeTab = getActiveTab();
         const previousContent = activeTab.content;
-        if (previousContent.length > 0 && editorTextarea.value.length === 0) {
+        if (!isApplyingSearchReplacement && previousContent.length > 0 && editorTextarea.value.length === 0) {
           if (!window.confirm('Очистить весь текст текущего документа?')) {
             editorTextarea.value = previousContent;
             const restorePosition = Math.min(activeTab.cursorStart || 0, previousContent.length);
@@ -1857,6 +1941,24 @@
       });
       tabSearchPrevBtn.addEventListener('click', () => jumpToSearchMatch(-1));
       tabSearchNextBtn.addEventListener('click', () => jumpToSearchMatch(1));
+      replaceCurrentBtn.addEventListener('click', replaceCurrentSearchMatch);
+      replaceAllBtn.addEventListener('click', replaceAllSearchMatches);
+      tabReplaceInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          replaceCurrentSearchMatch();
+        }
+      });
+      backupReminderOkBtn.addEventListener('click', () => {
+        backupReminder.hidden = true;
+        downloadJsonBackup();
+        showToast('Резервная копия блокнота сохранена', 'success');
+        scheduleBackupReminder(BACKUP_REMINDER_DELAY_MS);
+      });
+      backupReminderLaterBtn.addEventListener('click', () => {
+        backupReminder.hidden = true;
+        scheduleBackupReminder(BACKUP_REMINDER_LATER_MS);
+      });
       bookmarkToggleBtn.addEventListener('click', toggleBookmark);
       navigatorToggleBtn.addEventListener('click', () => {
         tabNavigator.hidden = !tabNavigator.hidden;
@@ -1939,9 +2041,7 @@
       }
 
       exportJsonBtn.addEventListener('click', () => {
-        const jsonStr = JSON.stringify(state, null, 2);
-        const dateTag = new Date().toISOString().slice(0, 10);
-        downloadFile(`bloknot_${dateTag}.json`, jsonStr, 'application/json;charset=utf-8');
+        downloadJsonBackup();
         showToast('Весь блокнот экспортирован в .json', 'success');
       });
 
@@ -1960,6 +2060,11 @@
             if (!parsed || !Array.isArray(parsed.tabs) || parsed.tabs.length === 0) {
               throw new Error('Некорректная структура JSON');
             }
+            state.notebookTitle = typeof parsed.notebookTitle === 'string' && parsed.notebookTitle.trim()
+              ? parsed.notebookTitle.trim()
+              : 'Блокнот';
+            notebookTitleInput.value = state.notebookTitle;
+            document.title = `${state.notebookTitle} — Многовкладочный редактор`;
             state.theme = parsed.theme === 'dark' ? 'dark' : state.theme;
             state.tabs = parsed.tabs.map(makeTabRecord);
             state.labels = Array.isArray(parsed.labels) ? parsed.labels.filter(label =>

@@ -16,7 +16,7 @@
     <!-- Левая боковая панель -->
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-brand">
-        <span class="sidebar-brand-title">Блокнот</span>
+        <input type="text" class="sidebar-brand-title" id="notebookTitleInput" value="Блокнот" aria-label="Название блокнота" title="Изменить название блокнота" />
         <button class="sidebar-close-mobile" id="closeSidebarBtn" title="Свернуть панель" aria-label="Свернуть панель">
           <i class="fa-solid fa-xmark"></i>
         </button>
@@ -145,7 +145,12 @@
           </section>
         </section>
         <section class="tab-search-panel" id="tabSearchPanel" aria-label="Поиск по текущей вкладке" hidden>
-          <input id="tabSearchInput" type="search" placeholder="Найти в этой вкладке..." aria-label="Поиск по текущей вкладке" />
+          <div class="tab-search-row">
+            <input id="tabSearchInput" type="search" placeholder="Найти в этой вкладке..." aria-label="Поиск по текущей вкладке" />
+            <input id="tabReplaceInput" type="text" placeholder="Заменить на..." aria-label="Текст для замены" />
+            <button class="tool-btn" id="replaceCurrentBtn" type="button" title="Заменить текущее совпадение">Заменить</button>
+            <button class="tool-btn" id="replaceAllBtn" type="button" title="Заменить все совпадения">Все</button>
+          </div>
           <span id="tabSearchCount" aria-live="polite">0 / 0</span>
           <button class="tool-btn" id="tabSearchPrevBtn" type="button" aria-label="Предыдущее совпадение">↑</button>
           <button class="tool-btn" id="tabSearchNextBtn" type="button" aria-label="Следующее совпадение">↓</button>
@@ -227,6 +232,15 @@
   <!-- Уведомления -->
   <div class="toast-container" id="toastContainer"></div>
 
+  <div class="backup-reminder-backdrop" id="backupReminderBackdrop" hidden></div>
+  <section class="backup-reminder" id="backupReminder" role="dialog" aria-modal="true" aria-labelledby="backupReminderTitle" hidden>
+    <h2 id="backupReminderTitle">Пора сделать резервную копию</h2>
+    <p>Скачать резервную копию блокнота в формате JSON?</p>
+    <div class="backup-reminder-actions">
+      <button class="tool-btn" id="backupReminderOkBtn" type="button">Ок</button>
+      <button class="tool-btn" id="backupReminderLaterBtn" type="button">Позже</button>
+    </div>
+  </section>
 
   <script src="script.js"></script>
 </body>

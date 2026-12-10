@@ -109,6 +109,20 @@
       flex: 1;
       text-align: center;
       letter-spacing: 0.2px;
+      min-width: 0;
+      width: 100%;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: var(--text-main);
+      font: inherit;
+      font-weight: inherit;
+    }
+
+    .sidebar-brand-title:focus {
+      outline: 1px solid var(--accent);
+      outline-offset: 2px;
+      border-radius: 3px;
     }
 
     .sidebar-close-mobile {
@@ -720,6 +734,7 @@
       z-index: 7;
       top: 0;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 5px;
       padding: 5px 10px;
@@ -734,6 +749,13 @@
       display: none;
     }
 
+    .tab-search-row {
+      display: flex;
+      flex: 1 1 100%;
+      min-width: 0;
+      gap: 5px;
+    }
+
     .tab-search-panel input {
       min-width: 0;
       flex: 1;
@@ -745,9 +767,17 @@
       color: var(--text-main);
     }
 
+    .tab-search-panel .tab-search-row input {
+      flex: 1 1 0;
+    }
+
     .tab-search-panel .tool-btn {
       min-width: 27px;
       padding: 3px 6px;
+    }
+
+    .tab-search-row .tool-btn {
+      white-space: nowrap;
     }
 
     .tab-navigator {
@@ -1222,6 +1252,53 @@
 
     .toast.success {
       border-left-color: #1a7f37;
+    }
+
+    .backup-reminder {
+      position: fixed;
+      z-index: 100;
+      top: 50%;
+      left: 50%;
+      width: min(390px, calc(100vw - 32px));
+      padding: 20px;
+      transform: translate(-50%, -50%);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      background: var(--bg-sidebar);
+      color: var(--text-main);
+      box-shadow: var(--shadow-popup);
+    }
+
+    .backup-reminder-backdrop {
+      position: fixed;
+      z-index: 99;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.42);
+    }
+
+    .backup-reminder[hidden] {
+      display: none;
+    }
+
+    .backup-reminder-backdrop[hidden] {
+      display: none;
+    }
+
+    .backup-reminder h2 {
+      margin-bottom: 10px;
+      font-size: 17px;
+    }
+
+    .backup-reminder p {
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .backup-reminder-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 18px;
     }
 
     .mobile-backdrop {
