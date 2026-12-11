@@ -1136,9 +1136,11 @@
       flex-direction: column;
       gap: 4px;
       left: 50%;
-      bottom: calc(12px + env(safe-area-inset-bottom));
-      transform: translateX(-50%);
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: max-content;
       max-width: calc(100vw - 16px);
+      align-items: flex-start;
       padding: 5px;
       border: 1px solid var(--border-color);
       border-radius: 8px;
@@ -1146,6 +1148,7 @@
       box-shadow: var(--shadow-popup);
       opacity: 1;
       transition: opacity 0.16s ease, transform 0.16s ease;
+      height: 100px;
     }
     .bubble-toolbar[hidden] { display: none; }
     .bubble-toolbar-row {

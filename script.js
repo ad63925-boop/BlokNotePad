@@ -729,12 +729,10 @@
 
       function positionBubbleToolbar() {
         if (bubbleToolbar.hidden) return;
-        const rect = bubbleToolbar.getBoundingClientRect();
-        const margin = 8;
-        const left = Math.max(margin, Math.min(rect.left, window.innerWidth - rect.width - margin));
-        bubbleToolbar.style.left = `${left}px`;
-        bubbleToolbar.style.transform = 'none';
-        bubbleToolbar.style.bottom = `calc(${margin}px + env(safe-area-inset-bottom))`;
+        bubbleToolbar.style.left = '50%';
+        bubbleToolbar.style.top = '50%';
+        bubbleToolbar.style.bottom = 'auto';
+        bubbleToolbar.style.transform = 'translate(-50%, -50%)';
       }
 
       function updateBubbleToolbar() {
@@ -745,47 +743,10 @@
           return;
         }
         bubbleToolbar.hidden = false;
-        bubbleToolbar.style.visibility = 'hidden';
-        bubbleToolbar.style.left = '0px';
-        bubbleToolbar.style.top = '0px';
-        bubbleToolbar.offsetWidth;
-
-        const textareaRect = editorTextarea.getBoundingClientRect();
-        const computed = getComputedStyle(editorTextarea);
-        const mirror = document.createElement('div');
-        mirror.style.position = 'fixed';
-        mirror.style.visibility = 'hidden';
-        mirror.style.pointerEvents = 'none';
-        mirror.style.left = `${textareaRect.left}px`;
-        mirror.style.top = `${textareaRect.top}px`;
-        mirror.style.width = `${editorTextarea.clientWidth}px`;
-        mirror.style.padding = computed.padding;
-        mirror.style.border = '0';
-        mirror.style.font = computed.font;
-        mirror.style.lineHeight = computed.lineHeight;
-        mirror.style.letterSpacing = computed.letterSpacing;
-        mirror.style.wordSpacing = computed.wordSpacing;
-        mirror.style.whiteSpace = 'pre-wrap';
-        mirror.style.overflowWrap = 'break-word';
-        mirror.style.wordWrap = 'break-word';
-        mirror.style.tabSize = computed.tabSize;
-        const text = editorTextarea.value;
-        mirror.textContent = text.slice(0, end);
-        const marker = document.createElement('span');
-        marker.textContent = '|';
-        mirror.appendChild(marker);
-        document.body.appendChild(mirror);
-        const markerRect = marker.getBoundingClientRect();
-        mirror.remove();
-
-        const toolbarRect = bubbleToolbar.getBoundingClientRect();
-        const margin = 8;
-        let left = markerRect.left - toolbarRect.width / 2;
-        left = Math.max(margin, Math.min(left, window.innerWidth - toolbarRect.width - margin));
-        bubbleToolbar.style.left = `${left}px`;
-        bubbleToolbar.style.transform = 'none';
-        bubbleToolbar.style.bottom = `calc(${margin}px + env(safe-area-inset-bottom))`;
-        bubbleToolbar.style.visibility = 'visible';
+        bubbleToolbar.style.left = '50%';
+        bubbleToolbar.style.top = '50%';
+        bubbleToolbar.style.bottom = 'auto';
+        bubbleToolbar.style.transform = 'translate(-50%, -50%)';
 
         const tab = getActiveTab();
         bubbleToolbar.querySelectorAll('[data-format]').forEach(button => {
@@ -1932,6 +1893,7 @@
       editorTextarea.addEventListener('mouseup', () => requestAnimationFrame(updateBubbleToolbar));
       editorTextarea.addEventListener('keyup', () => requestAnimationFrame(updateBubbleToolbar));
       editorTextarea.addEventListener('touchend', () => requestAnimationFrame(updateBubbleToolbar));
+      editorTextarea.addEventListener('focus', () => requestAnimationFrame(updateBubbleToolbar));
 
       editorTextarea.addEventListener('keydown', (e) => {
         if (mentionState.active) {
