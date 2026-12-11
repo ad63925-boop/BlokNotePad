@@ -2,6 +2,8 @@
       const STORAGE_KEY = 'classic_multitab_notepad_v1';
       const FONT_SIZE_KEY = `${STORAGE_KEY}_font_size`;
       const LAST_SAVED_KEY = `${STORAGE_KEY}_last_saved`;
+      const CHANGE_HISTORY_KEY = `${STORAGE_KEY}_change_history`;
+      const BACKUP_HISTORY_KEY = `${STORAGE_KEY}_backup_history`;
       const AUTOSAVE_DELAY_MS = 10000;
       const BACKUP_REMINDER_DELAY_MS = 5 * 60 * 1000;
       const BACKUP_REMINDER_LATER_MS = 3 * 60 * 1000;
@@ -24,6 +26,9 @@
       const recentTabsList = document.getElementById('recentTabsList');
       const topbarAddTabBtn = document.getElementById('topbarAddTabBtn');
       const activeTabTitleInput = document.getElementById('activeTabTitleInput');
+      const activeTabNumberInput = document.getElementById('activeTabNumberInput');
+      const insertDateBtn = document.getElementById('insertDateBtn');
+      const dateTokenPicker = document.getElementById('dateTokenPicker');
       const closeActiveTabBtn = document.getElementById('closeActiveTabBtn');
       const manualSaveBtn = document.getElementById('manualSaveBtn');
       const insertAnchorBtn = document.getElementById('insertAnchorBtn');
@@ -42,6 +47,10 @@
       const fontSizeIncreaseBtn = document.getElementById('fontSizeIncreaseBtn');
       const fontSizeValue = document.getElementById('fontSizeValue');
       const lastSavedInfo = document.getElementById('lastSavedInfo');
+      const changeHistoryList = document.getElementById('changeHistoryList');
+      const backupHistoryList = document.getElementById('backupHistoryList');
+      const clearChangeHistoryBtn = document.getElementById('clearChangeHistoryBtn');
+      const clearBackupHistoryBtn = document.getElementById('clearBackupHistoryBtn');
 
       const editorWrapper = document.getElementById('editorWrapper');
       const editorStage = document.getElementById('editorStage');
@@ -100,7 +109,9 @@
         labelDisplayLimit: 2,
         sidebarCollapsed: false,
         navigationHistory: [],
-        navigationIndex: -1
+        navigationIndex: -1,
+        changeHistory: [],
+        backupHistory: []
       };
 
       let hasUnsavedChanges = false;
@@ -110,6 +121,10 @@
       let autosaveTimer = null;
       let backupReminderTimer = null;
       let isApplyingSearchReplacement = false;
+      let autosaveCountdown = null;
+      let countdownSeconds = 0;
+      let datePickerRange = null;
+      let lastLineHistory = { tabId: null, line: null, signature: '', time: 0 };
       let mentionState = {
         active: false,
         startIndex: -1,
@@ -132,6 +147,7 @@
           ...tab,
           id: tab.id || generateId(),
           title: typeof tab.title === 'string' && tab.title.trim() ? tab.title : 'Вкладка',
+          number: typeof tab.number === 'number' ? tab.number : null,
           content: typeof tab.content === 'string' ? tab.content : '',
           formats: Array.isArray(tab.formats) ? tab.formats
             .filter(format => Number.isInteger(format.start) && Number.isInteger(format.end) && format.end > format.start)
@@ -156,6 +172,40 @@
           cursorStart: Number.isFinite(tab.cursorStart) ? tab.cursorStart : 0,
           cursorEnd: Number.isFinite(tab.cursorEnd) ? tab.cursorEnd : 0
         };
+      }
+
+      function formatTabNumber(number) {
+        const n = Math.max(1, Number.parseInt(number, 10) || 1);
+        return String(n).padStart(2, '0');
+      }
+
+      function normalizeTabNumbers() {
+        const used = new Set();
+        state.tabs.forEach((tab, index) => {
+          if (!Number.isInteger(tab.number) || tab.number < 1 || tab.number > state.tabs.length || used.has(tab.number)) {
+            tab.number = null;
+          } else {
+            used.add(tab.number);
+          }
+        });
+        let next = 1;
+        state.tabs.forEach(tab => {
+          if (tab.number === null) {
+            while (used.has(next)) next++;
+            tab.number = next;
+            used.add(next);
+          }
+        });
+        state.tabs.sort((a, b) => a.number - b.number);
+      }
+
+      function swapTabNumbers(tab, targetNumber) {
+        const fromNumber = tab.number;
+        const target = state.tabs.find(entry => entry.number === targetNumber);
+        if (!target || target.id === tab.id) return;
+        tab.number = targetNumber;
+        target.number = fromNumber;
+        state.tabs.sort((a, b) => a.number - b.number);
       }
 
       // Неблокирующее уведомление в правом нижнем углу
@@ -225,6 +275,10 @@
                 : 'Блокнот';
               state.theme = parsed.theme === 'dark' ? 'dark' : 'light';
               state.tabs = parsed.tabs.map(makeTabRecord);
+              normalizeTabNumbers();
+              state.changeHistory = Array.isArray(parsed.changeHistory) ? parsed.changeHistory.slice(0, 5) : [];
+              state.backupHistory = Array.isArray(parsed.backupHistory) ? parsed.backupHistory.slice(0, 5) : [];
+              normalizeTabNumbers();
               state.labels = Array.isArray(parsed.labels) ? parsed.labels.filter(label =>
                 label && typeof label.id === 'string' && typeof label.name === 'string'
               ) : [];
@@ -299,6 +353,14 @@
       function updateHistoryButtons() {
         historyBackBtn.disabled = state.navigationIndex <= 0;
         historyForwardBtn.disabled = state.navigationIndex < 0 || state.navigationIndex >= state.navigationHistory.length - 1;
+        const backTab = state.navigationIndex > 0
+          ? state.tabs.find(tab => tab.id === state.navigationHistory[state.navigationIndex - 1])
+          : null;
+        const forwardTab = state.navigationIndex >= 0 && state.navigationIndex < state.navigationHistory.length - 1
+          ? state.tabs.find(tab => tab.id === state.navigationHistory[state.navigationIndex + 1])
+          : null;
+        historyBackBtn.title = backTab ? `Назад: ${backTab.title}` : 'Нет предыдущего файла';
+        historyForwardBtn.title = forwardTab ? `Вперёд: ${forwardTab.title}` : 'Нет следующего файла';
       }
 
       function recordTabVisit(tabId) {
@@ -328,6 +390,11 @@
             clearTimeout(autosaveTimer);
             autosaveTimer = null;
           }
+          if (autosaveCountdown) {
+            clearInterval(autosaveCountdown);
+            autosaveCountdown = null;
+            countdownSeconds = 0;
+          }
           manualSaveBtn.classList.remove('visible');
           statusDot.classList.remove('dirty');
           const timeStr = new Date().toLocaleTimeString('ru-RU', {
@@ -353,11 +420,17 @@
         if (activeTab) activeTab.updatedAt = new Date().toISOString();
         manualSaveBtn.classList.add('visible');
         statusDot.classList.add('dirty');
-        statusText.textContent = 'Есть несохранённые изменения (автосохранение через 10 сек)...';
+        countdownSeconds = 10;
+        statusText.textContent = 'Автосохранение через 10 сек';
 
         if (autosaveTimer) {
           clearTimeout(autosaveTimer);
         }
+        if (autosaveCountdown) clearInterval(autosaveCountdown);
+        autosaveCountdown = setInterval(() => {
+          countdownSeconds = Math.max(0, countdownSeconds - 1);
+          statusText.textContent = `Автосохранение через ${countdownSeconds} сек`;
+        }, 1000);
         scheduleBackupReminder(BACKUP_REMINDER_DELAY_MS);
         autosaveTimer = setTimeout(() => {
           if (hasUnsavedChanges) {
@@ -383,6 +456,7 @@
         const dateTag = `${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${String(now.getFullYear()).slice(-2)}_${pad(now.getHours())}-${pad(now.getMinutes())}`;
         const jsonStr = JSON.stringify(state, null, 2);
         downloadFile(`bloknot_${dateTag}.json`, jsonStr, 'application/json;charset=utf-8');
+        addBackupHistory('Экспорт JSON', `${state.tabs.length} вкладок`);
       }
 
       function applyTheme(theme) {
@@ -408,6 +482,83 @@
 
       function escapeRegExp(str) {
         return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      }
+
+      function loadHistoryLists() {
+        try {
+          const changeStored = JSON.parse(localStorage.getItem(CHANGE_HISTORY_KEY) || 'null');
+          const backupStored = JSON.parse(localStorage.getItem(BACKUP_HISTORY_KEY) || 'null');
+          if (Array.isArray(changeStored)) state.changeHistory = changeStored.slice(0, 5);
+          if (Array.isArray(backupStored)) state.backupHistory = backupStored.slice(0, 5);
+        } catch (err) {
+          console.error('Ошибка чтения истории:', err);
+        }
+      }
+
+      function saveHistoryLists() {
+        state.changeHistory = (state.changeHistory || []).slice(0, 5);
+        state.backupHistory = (state.backupHistory || []).slice(0, 5);
+        try {
+          localStorage.setItem(CHANGE_HISTORY_KEY, JSON.stringify(state.changeHistory));
+          localStorage.setItem(BACKUP_HISTORY_KEY, JSON.stringify(state.backupHistory));
+        } catch (err) {
+          console.error('Ошибка сохранения истории:', err);
+        }
+      }
+
+      function addChangeHistory(oldContent, newContent) {
+        const tab = getActiveTab();
+        if (!tab) return;
+        let prefix = 0;
+        while (prefix < oldContent.length && prefix < newContent.length && oldContent[prefix] === newContent[prefix]) prefix++;
+        let suffix = 0;
+        while (suffix < oldContent.length - prefix && suffix < newContent.length - prefix &&
+          oldContent[oldContent.length - 1 - suffix] === newContent[newContent.length - 1 - suffix]) suffix++;
+        const oldLine = oldContent.slice(0, prefix).split('\n').length;
+        const newLine = newContent.slice(0, prefix).split('\n').length;
+        const line = Math.max(1, newLine || oldLine);
+        const oldChanged = oldContent.slice(prefix, oldContent.length - suffix);
+        const newChanged = newContent.slice(prefix, newContent.length - suffix);
+        let action = 'изменение строки';
+        if (!oldChanged && newChanged) action = 'добавление';
+        if (oldChanged && !newChanged) action = 'удаление';
+        const now = Date.now();
+        const signature = `${tab.id}|${line}|${action}`;
+        if (lastLineHistory.tabId === tab.id && lastLineHistory.line === line &&
+          lastLineHistory.signature === signature && now - lastLineHistory.time < 1500) return;
+        lastLineHistory = { tabId: tab.id, line, signature, time: now };
+        state.changeHistory = [{
+          date: new Date().toISOString(),
+          tabName: tab.title,
+          line,
+          action
+        }, ...(state.changeHistory || [])].slice(0, 5);
+        saveHistoryLists();
+        renderHistories();
+      }
+
+      function addBackupHistory(action, details = '') {
+        state.backupHistory = [{
+          date: new Date().toISOString(),
+          action,
+          details
+        }, ...(state.backupHistory || [])].slice(0, 5);
+        saveHistoryLists();
+        renderHistories();
+      }
+
+      function renderHistories() {
+        const formatDate = value => new Date(value).toLocaleString('ru-RU');
+        changeHistoryList.innerHTML = (state.changeHistory || []).length
+          ? state.changeHistory.map(entry =>
+              `<div class="history-entry" title="${escapeAttribute(`${entry.tabName}, строка ${entry.line}, ${entry.action}`)}">${escapeHtml(formatDate(entry.date))}<br>${escapeHtml(entry.tabName)} — строка ${entry.line}: ${escapeHtml(entry.action)}</div>`
+            ).join('')
+          : '<div class="history-entry-empty">Нет изменений</div>';
+        backupHistoryList.innerHTML = (state.backupHistory || []).length
+          ? state.backupHistory.map(entry =>
+              `<div class="history-entry" title="${escapeAttribute(`${entry.action}${entry.details ? ` — ${entry.details}` : ''}`)}">${escapeHtml(formatDate(entry.date))}<br>${escapeHtml(entry.action)}${entry.details ? ` — ${escapeHtml(entry.details)}` : ''}</div>`
+            ).join('')
+          : '<div class="history-entry-empty">Нет операций с резервными копиями</div>';
       }
 
       function cloneFormat(format, start = format.start, end = format.end) {
@@ -581,9 +732,9 @@
         const rect = bubbleToolbar.getBoundingClientRect();
         const margin = 8;
         const left = Math.max(margin, Math.min(rect.left, window.innerWidth - rect.width - margin));
-        const top = Math.max(margin, Math.min(rect.top, window.innerHeight - rect.height - margin));
         bubbleToolbar.style.left = `${left}px`;
-        bubbleToolbar.style.top = `${top}px`;
+        bubbleToolbar.style.transform = 'none';
+        bubbleToolbar.style.bottom = `calc(${margin}px + env(safe-area-inset-bottom))`;
       }
 
       function updateBubbleToolbar() {
@@ -630,12 +781,10 @@
         const toolbarRect = bubbleToolbar.getBoundingClientRect();
         const margin = 8;
         let left = markerRect.left - toolbarRect.width / 2;
-        let top = markerRect.top - toolbarRect.height - 8;
-        if (top < margin) top = markerRect.bottom + 8;
         left = Math.max(margin, Math.min(left, window.innerWidth - toolbarRect.width - margin));
-        top = Math.max(margin, Math.min(top, window.innerHeight - toolbarRect.height - margin));
         bubbleToolbar.style.left = `${left}px`;
-        bubbleToolbar.style.top = `${top}px`;
+        bubbleToolbar.style.transform = 'none';
+        bubbleToolbar.style.bottom = `calc(${margin}px + env(safe-area-inset-bottom))`;
         bubbleToolbar.style.visibility = 'visible';
 
         const tab = getActiveTab();
@@ -711,6 +860,10 @@
         while ((match = topics.exec(text)) !== null) {
           const start = match.index + match[1].length;
           ranges.push({ start, end: start + match[2].length, classes: ['hl-topic'] });
+        }
+        const dates = /\[\d{2}\.\d{2}\.\d{2} г\.\]/g;
+        while ((match = dates.exec(text)) !== null) {
+          ranges.push({ start: match.index, end: dates.lastIndex, classes: ['hl-date'] });
         }
         searchMatches.forEach((range, index) => {
           ranges.push({ start: range.start, end: range.end, classes: [index === currentSearchMatchIndex ? 'hl-search-current' : 'hl-search-match'] });
@@ -1139,12 +1292,13 @@
         item.innerHTML = `
           <div class="sidebar-tab-row">
             <i class="fa-regular fa-floppy-disk sidebar-tab-icon"></i>
-            <span class="sidebar-tab-name">${escapeHtml(tab.title)}</span>
+            <span class="sidebar-tab-name" title="${escapeAttribute(tab.title)}">${escapeHtml(tab.title)}</span>
             ${matchCount ? `<span class="sidebar-match-count" title="Совпадения">×${matchCount}</span>` : ''}
             ${hasUnsavedChanges && tab.id === state.activeTabId ? '<span class="sidebar-tab-dirty" title="Не сохранено"></span>' : ''}
             <button class="sidebar-tab-del" type="button" title="Закрыть вкладку" aria-label="Закрыть вкладку"><i class="fa-solid fa-xmark"></i></button>
           </div>
           <div class="sidebar-tab-meta">
+          <input type="text" class="sidebar-tab-number" inputmode="numeric" maxlength="2" value="${formatTabNumber(tab.number)}" aria-label="Порядковый номер вкладки" title="Порядковый номер вкладки" />
             ${labelsHtml}
             ${hiddenLabelCount ? `<span class="sidebar-label-overflow" title="Скрыто ярлыков: ${hiddenLabelCount}">+${hiddenLabelCount}</span>` : ''}
             <button type="button" class="sidebar-label-add" title="Добавить ярлык" aria-label="Добавить ярлык" aria-expanded="false">+</button>
@@ -1152,6 +1306,23 @@
           </div>
           ${snippet ? `<div class="sidebar-tab-snippet">${snippet}</div>` : ''}
         `;
+        const numberInput = item.querySelector('.sidebar-tab-number');
+        numberInput.addEventListener('click', event => event.stopPropagation());
+        numberInput.addEventListener('change', event => {
+          event.stopPropagation();
+          const raw = numberInput.value.trim();
+          const value = raw === '' ? NaN : Number(raw);
+          if (!/^\d+$/.test(raw) || !Number.isInteger(value) || value < 1 || value > state.tabs.length) {
+            numberInput.value = formatTabNumber(tab.number);
+            showToast(`Введите номер от 01 до ${formatTabNumber(state.tabs.length)}`, 'error');
+            return;
+          }
+          swapTabNumbers(tab, value);
+          normalizeTabNumbers();
+          markDirty();
+          renderSidebarTabs();
+          if (tab.id === state.activeTabId) activeTabNumberInput.value = formatTabNumber(tab.number);
+        });
         item.addEventListener('click', event => {
           if (event.target.closest('.sidebar-tab-del, .sidebar-label-chip, .sidebar-label-add, .sidebar-label-menu')) return;
           switchTab(tab.id);
@@ -1238,6 +1409,7 @@
         matchedEntries.sort((a, b) => {
           if (tabSortSelect.value === 'title') return a.tab.title.localeCompare(b.tab.title, 'ru');
           if (tabSortSelect.value === 'updated') return new Date(b.tab.updatedAt) - new Date(a.tab.updatedAt);
+          if (tabSortSelect.value === 'number') return a.tab.number - b.tab.number;
           return new Date(a.tab.createdAt) - new Date(b.tab.createdAt);
         });
 
@@ -1295,6 +1467,8 @@
         notebookTitleInput.value = state.notebookTitle || 'Блокнот';
         document.title = `${notebookTitleInput.value} — Многовкладочный редактор`;
         activeTabTitleInput.value = target.title;
+        activeTabTitleInput.title = target.title;
+        activeTabNumberInput.value = formatTabNumber(target.number);
         editorTextarea.value = target.content;
         const targetScrollTop = target.scrollTop || 0;
         const cursorStart = Math.min(target.cursorStart || 0, target.content.length);
@@ -1362,6 +1536,7 @@
             markDirty();
             renderSidebarTabs();
             renderSettingsLabels();
+            renderHistories();
           });
           deleteButton.addEventListener('click', () => {
             state.labels = state.labels.filter(entry => entry.id !== label.id);
@@ -1563,7 +1738,8 @@
           id: generateId(),
           title,
           content: customContent,
-          anchors: {}
+          anchors: {},
+          number: state.tabs.length + 1
         });
 
         state.tabs.push(newTab);
@@ -1603,6 +1779,7 @@
 
         const removedTitle = state.tabs[idx].title;
         state.tabs.splice(idx, 1);
+        normalizeTabNumbers();
 
         if (state.activeTabId === tabId) {
           const nextTab = state.tabs[Math.max(0, idx - 1)];
@@ -1624,6 +1801,7 @@
         if (!rawTitle) return;
         const newTitle = rawTitle;
         activeTab.title = newTitle;
+        activeTabTitleInput.title = newTitle;
 
         if (oldTitle !== newTitle) {
           state.tabs.forEach(tab => {
@@ -1649,6 +1827,22 @@
         if (!activeTabTitleInput.value.trim()) {
           activeTabTitleInput.value = getActiveTab().title || 'Вкладка';
         }
+      });
+
+      activeTabNumberInput.addEventListener('change', () => {
+        const tab = getActiveTab();
+        const raw = activeTabNumberInput.value.trim();
+        const value = /^\d+$/.test(raw) ? Number(raw) : NaN;
+        if (!Number.isInteger(value) || value < 1 || value > state.tabs.length) {
+          activeTabNumberInput.value = formatTabNumber(tab.number);
+          showToast(`Введите номер от 01 до ${formatTabNumber(state.tabs.length)}`, 'error');
+          return;
+        }
+        swapTabNumbers(tab, value);
+        normalizeTabNumbers();
+        activeTabNumberInput.value = formatTabNumber(tab.number);
+        markDirty();
+        renderSidebarTabs();
       });
 
       notebookTitleInput.addEventListener('input', () => {
@@ -1682,6 +1876,7 @@
       editorTextarea.addEventListener('input', () => {
         const activeTab = getActiveTab();
         const previousContent = activeTab.content;
+        addChangeHistory(previousContent, editorTextarea.value);
         if (!isApplyingSearchReplacement && previousContent.length > 0 && editorTextarea.value.length === 0) {
           if (!window.confirm('Очистить весь текст текущего документа?')) {
             editorTextarea.value = previousContent;
@@ -1834,6 +2029,74 @@
         markDirty();
       });
 
+      insertDateBtn.addEventListener('click', () => {
+        editorTextarea.focus();
+        const pos = editorTextarea.selectionStart;
+        const text = editorTextarea.value;
+        const now = new Date();
+        const pad = value => String(value).padStart(2, '0');
+        const token = `[${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${String(now.getFullYear()).slice(-2)} г.]`;
+        const activeTab = getActiveTab();
+        updateFormatsAfterEdit(activeTab, text, text.slice(0, pos) + token + text.slice(pos));
+        editorTextarea.value = text.slice(0, pos) + token + text.slice(pos);
+        addChangeHistory(text, editorTextarea.value);
+        activeTab.content = editorTextarea.value;
+        const nextPos = pos + token.length;
+        editorTextarea.setSelectionRange(nextPos, nextPos);
+        renderHighlightedContent();
+        updateCurrentLineHighlight();
+        markDirty();
+      });
+
+      function getDateTokenAtPosition(position) {
+        const text = editorTextarea.value;
+        const regex = /\[\d{2}\.\d{2}\.\d{2} г\.\]/g;
+        let match;
+        while ((match = regex.exec(text)) !== null) {
+          if (position >= match.index && position <= regex.lastIndex) {
+            return { start: match.index, end: regex.lastIndex, text: match[0] };
+          }
+        }
+        return null;
+      }
+
+      editorTextarea.addEventListener('click', () => {
+        const range = getDateTokenAtPosition(editorTextarea.selectionStart);
+        if (!range) {
+          dateTokenPicker.classList.remove('visible');
+          datePickerRange = null;
+          return;
+        }
+        const match = range.text.match(/(\d{2})\.(\d{2})\.(\d{2})/);
+        if (!match) return;
+        dateTokenPicker.value = `${2000 + Number(match[3])}-${match[2]}-${match[1]}`;
+        datePickerRange = range;
+        const rect = editorTextarea.getBoundingClientRect();
+        dateTokenPicker.style.left = `${Math.min(window.innerWidth - 198, Math.max(8, rect.left + 20))}px`;
+        dateTokenPicker.style.top = `${Math.min(window.innerHeight - 42, Math.max(8, rect.top + 10))}px`;
+        dateTokenPicker.classList.add('visible');
+      });
+
+      dateTokenPicker.addEventListener('change', () => {
+        if (!datePickerRange || !dateTokenPicker.value) return;
+        const [year, month, day] = dateTokenPicker.value.split('-');
+        const token = `[${day}.${month}.${year.slice(-2)} г.]`;
+        const text = editorTextarea.value;
+        const previousContent = text;
+        editorTextarea.value = text.slice(0, datePickerRange.start) + token + text.slice(datePickerRange.end);
+        addChangeHistory(previousContent, editorTextarea.value);
+        const activeTab = getActiveTab();
+        updateFormatsAfterEdit(activeTab, previousContent, editorTextarea.value);
+        activeTab.content = editorTextarea.value;
+        const pos = datePickerRange.start + token.length;
+        editorTextarea.setSelectionRange(pos, pos);
+        datePickerRange = null;
+        dateTokenPicker.classList.remove('visible');
+        renderHighlightedContent();
+        markDirty();
+        editorTextarea.focus();
+      });
+
       bubbleToolbar.addEventListener('mousedown', event => event.preventDefault());
       bubbleToolbar.querySelectorAll('[data-format]').forEach(button => {
         button.addEventListener('click', () => {
@@ -1865,6 +2128,12 @@
         if (!bubbleToolbar.hidden && !bubbleToolbar.contains(event.target) && event.target !== editorTextarea) {
           bubbleToolbar.hidden = true;
         }
+      });
+
+      editorTextarea.addEventListener('blur', () => {
+        setTimeout(() => {
+          if (document.activeElement !== editorTextarea) bubbleToolbar.hidden = true;
+        }, 80);
       });
 
       function toggleTheme() {
@@ -2067,6 +2336,9 @@
             document.title = `${state.notebookTitle} — Многовкладочный редактор`;
             state.theme = parsed.theme === 'dark' ? 'dark' : state.theme;
             state.tabs = parsed.tabs.map(makeTabRecord);
+            normalizeTabNumbers();
+            state.changeHistory = [...(Array.isArray(parsed.changeHistory) ? parsed.changeHistory : []), ...(state.changeHistory || [])].slice(0, 5);
+            state.backupHistory = [...(state.backupHistory || []), ...(Array.isArray(parsed.backupHistory) ? parsed.backupHistory : [])].slice(0, 5);
             state.labels = Array.isArray(parsed.labels) ? parsed.labels.filter(label =>
               label && typeof label.id === 'string' && typeof label.name === 'string'
             ) : [];
@@ -2083,6 +2355,7 @@
 
             applyTheme(state.theme);
             switchTab(state.activeTabId);
+            addBackupHistory('Импорт JSON', `${file.name}, ${state.tabs.length} вкладок`);
             persistToStorage(false, 'Блокнот импортирован из .json');
           } catch (err) {
             showToast('Ошибка импорта .json: неверный формат файла', 'error');
@@ -2095,6 +2368,7 @@
         const activeTab = getActiveTab();
         const safeName = (activeTab.title || 'Вкладка').replace(/[\\/:*?"<>|]/g, '_');
         downloadFile(`${safeName}.txt`, activeTab.content, 'text/plain;charset=utf-8');
+        addBackupHistory('Экспорт TXT', `${safeName}.txt`);
         showToast(`Вкладка «${activeTab.title}» экспортирована в .txt`, 'success');
       });
 
@@ -2110,6 +2384,7 @@
         reader.onload = () => {
           const tabName = file.name.replace(/\.txt$/i, '').trim() || 'Импорт TXT';
           createNewTab(tabName, String(reader.result || ''));
+          addBackupHistory('Импорт TXT', file.name);
           persistToStorage(false, `Импортирован файл «${tabName}.txt»`);
         };
         reader.readAsText(file, 'utf-8');
@@ -2121,13 +2396,30 @@
         updateCurrentLineHighlight();
       });
 
+      clearChangeHistoryBtn.addEventListener('click', () => {
+        state.changeHistory = [];
+        saveHistoryLists();
+        renderHistories();
+        showToast('История изменений очищена');
+      });
+
+      clearBackupHistoryBtn.addEventListener('click', () => {
+        state.backupHistory = [];
+        saveHistoryLists();
+        renderHistories();
+        showToast('История бэкапов очищена');
+      });
+
       // Запуск приложения
       editorFontSize = loadEditorFontSize();
       applyEditorFontSize();
       loadState();
+      loadHistoryLists();
+      normalizeTabNumbers();
       syncSidebarState();
       applyTheme(state.theme);
       renderLastSavedInfo();
+      renderHistories();
       switchTab(state.activeTabId);
     })();
   

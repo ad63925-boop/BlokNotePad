@@ -34,6 +34,7 @@
             <option value="created">По созданию</option>
             <option value="title">По алфавиту</option>
             <option value="updated">По изменению</option>
+          <option value="number">По порядковому номеру</option>
           </select>
           <select id="labelFilterSelect" class="sidebar-control" aria-label="Фильтр по ярлыку">
             <option value="">Все ярлыки</option>
@@ -63,6 +64,7 @@
 
           <div class="active-tab-card">
             <i class="fa-regular fa-floppy-disk"></i>
+            <input type="text" class="tab-number-input" id="activeTabNumberInput" inputmode="numeric" maxlength="2" value="01" aria-label="Порядковый номер вкладки" title="Порядковый номер вкладки (1-99)" />
             <input type="text" class="tab-title-input" id="activeTabTitleInput" value="Вкладка" title="Редактировать название текущей вкладки" />
             <button class="tab-close-btn" id="closeActiveTabBtn" title="Закрыть вкладку" aria-label="Закрыть вкладку">
               <i class="fa-solid fa-xmark"></i>
@@ -86,6 +88,9 @@
           </button>
           <button class="icon-action-btn" id="insertTopicBtn" title="Вставить метку темы (#)" aria-label="Вставить метку темы">
             <i class="fa-solid fa-hashtag"></i>
+          </button>
+          <button class="icon-action-btn" id="insertDateBtn" title="Добавить сегодняшнюю дату" aria-label="Добавить дату">
+            <i class="fa-solid fa-calendar-days"></i>
           </button>
           <button class="icon-action-btn" id="themeToggleBtn" title="Переключить светлую/тёмную тему" aria-label="Переключить тему">
             <i class="fa-solid fa-moon" id="themeIcon"></i>
@@ -143,6 +148,20 @@
               </button>
             </div>
           </section>
+          <section class="settings-group" aria-labelledby="changeHistoryLabel">
+            <h2 id="changeHistoryLabel">История последних изменений</h2>
+            <div id="changeHistoryList" class="history-list"></div>
+            <button class="tool-btn" id="clearChangeHistoryBtn" type="button" title="Очистить историю изменений">
+              <i class="fa-solid fa-trash"></i> Очистить историю
+            </button>
+          </section>
+          <section class="settings-group" aria-labelledby="backupHistoryLabel">
+            <h2 id="backupHistoryLabel">История бэкапов</h2>
+            <div id="backupHistoryList" class="history-list"></div>
+            <button class="tool-btn" id="clearBackupHistoryBtn" type="button" title="Очистить историю бэкапов">
+              <i class="fa-solid fa-trash"></i> Очистить историю
+            </button>
+          </section>
         </section>
         <section class="tab-search-panel" id="tabSearchPanel" aria-label="Поиск по текущей вкладке" hidden>
           <div class="tab-search-row">
@@ -198,6 +217,8 @@
 
   <!-- Выпадающий список автоподсказки при вводе @ -->
   <div class="mention-popup" id="mentionPopup"></div>
+
+  <input type="date" id="dateTokenPicker" class="date-token-picker" aria-label="Изменить дату" title="Выберите новую дату" />
 
   <!-- Всплывающая панель форматирования выделенного текста -->
   <div class="bubble-toolbar" id="bubbleToolbar" role="toolbar" aria-label="Форматирование текста" hidden>

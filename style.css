@@ -270,7 +270,6 @@
       align-items: center;
       gap: 4px;
       min-height: 15px;
-      padding-left: 20px;
       overflow: hidden;
       color: var(--text-muted);
       font-size: 10px;
@@ -561,6 +560,33 @@
       color: var(--accent);
       font-size: 13px;
       flex-shrink: 0;
+    }
+
+    .tab-number-input,
+    .sidebar-tab-number {
+      width: 38px;
+      height: 22px;
+      flex: 0 0 38px;
+      border: 1px solid var(--border-light);
+      border-radius: 4px;
+      background: var(--bg-editor);
+      color: var(--text-main);
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      outline: none;
+    }
+
+    .tab-number-input:focus,
+    .sidebar-tab-number:focus {
+      border-color: var(--accent);
+    }
+
+    .sidebar-tab-number {
+      width: 34px;
+      flex-basis: 34px;
+      height: 20px;
     }
 
     .tab-title-input {
@@ -998,6 +1024,54 @@
       padding: 6px 10px;
     }
 
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 132px;
+      margin-bottom: 10px;
+      overflow: auto;
+    }
+
+    .history-entry {
+      padding: 7px 8px;
+      border: 1px solid var(--border-light);
+      border-radius: 5px;
+      color: var(--text-muted);
+      font-size: 11px;
+      line-height: 1.35;
+    }
+
+    .history-entry-empty {
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    .date-token-picker {
+      position: fixed;
+      z-index: 1100;
+      display: none;
+      width: 190px;
+      height: 34px;
+      border: 1px solid var(--accent);
+      border-radius: 6px;
+      background: var(--bg-editor);
+      color: var(--text-main);
+      box-shadow: var(--shadow-popup);
+    }
+
+    .date-token-picker.visible {
+      display: block;
+    }
+
+    .hl-date {
+      color: var(--accent);
+      background: rgba(9, 105, 218, 0.1);
+      border-radius: 3px;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
     .editor-backdrop {
       position: relative;
       z-index: 2;
@@ -1061,12 +1135,17 @@
       display: flex;
       flex-direction: column;
       gap: 4px;
+      left: 50%;
+      bottom: calc(12px + env(safe-area-inset-bottom));
+      transform: translateX(-50%);
       max-width: calc(100vw - 16px);
       padding: 5px;
       border: 1px solid var(--border-color);
       border-radius: 8px;
       background: var(--bg-sidebar);
       box-shadow: var(--shadow-popup);
+      opacity: 1;
+      transition: opacity 0.16s ease, transform 0.16s ease;
     }
     .bubble-toolbar[hidden] { display: none; }
     .bubble-toolbar-row {
