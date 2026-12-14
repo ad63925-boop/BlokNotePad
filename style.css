@@ -1074,7 +1074,7 @@
 
     .editor-backdrop {
       position: relative;
-      z-index: 2;
+      z-index: 4;
       color: var(--text-main);
       pointer-events: none;
       user-select: none;
@@ -1093,6 +1093,120 @@
 
     .editor-textarea::selection {
       background: rgba(9, 105, 218, 0.25);
+    }
+
+    .inserted-image-row {
+      display: block;
+      width: 100%;
+      margin: 6px 0;
+      pointer-events: auto;
+    }
+
+    .inserted-image-row img {
+      display: block;
+      width: auto;
+      height: auto;
+      max-width: min(380px, 100%);
+      max-height: none;
+      border-radius: 6px;
+      border: 1px solid var(--border-light);
+      cursor: zoom-in;
+      object-fit: contain;
+    }
+
+    .image-insert-panel {
+      position: fixed;
+      z-index: 1200;
+      top: 44px;
+      right: 220px;
+      width: 330px;
+      max-width: calc(100vw - 20px);
+      padding: 8px;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      background: var(--bg-sidebar);
+      box-shadow: var(--shadow-popup);
+    }
+
+    .image-insert-panel[hidden] {
+      display: none;
+    }
+
+    .image-insert-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .image-insert-row input {
+      flex: 1;
+      min-width: 0;
+      height: 30px;
+      padding: 4px 7px;
+      border: 1px solid var(--border-color);
+      border-radius: 5px;
+      background: var(--bg-editor);
+      color: var(--text-main);
+    }
+
+    .image-preview-wrap {
+      min-height: 34px;
+      margin-top: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .image-preview-wrap img {
+      display: block;
+      max-width: 100%;
+      max-height: 180px;
+      border-radius: 5px;
+    }
+
+    .image-preview-status {
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    .image-preview-status.error {
+      color: var(--link-anchor-broken-text);
+    }
+
+    .image-lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 1300;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: rgba(0, 0, 0, 0.88);
+    }
+
+    .image-lightbox[hidden] {
+      display: none;
+    }
+
+    .image-lightbox img {
+      max-width: 96vw;
+      max-height: 92vh;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+    }
+
+    .image-lightbox button {
+      position: absolute;
+      top: 12px;
+      right: 16px;
+      width: 36px;
+      height: 36px;
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.5);
+      color: #fff;
+      font-size: 24px;
+      cursor: pointer;
     }
 
     .hl-url {

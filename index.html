@@ -92,6 +92,9 @@
           <button class="icon-action-btn" id="insertDateBtn" title="Добавить сегодняшнюю дату" aria-label="Добавить дату">
             <i class="fa-solid fa-calendar-days"></i>
           </button>
+          <button class="icon-action-btn" id="insertImageBtn" title="Вставить изображение по ссылке" aria-label="Вставить изображение">
+            <i class="fa-solid fa-image"></i>
+          </button>
           <button class="icon-action-btn" id="themeToggleBtn" title="Переключить светлую/тёмную тему" aria-label="Переключить тему">
             <i class="fa-solid fa-moon" id="themeIcon"></i>
           </button>
@@ -213,6 +216,22 @@
   <div class="link-action-bar" id="linkActionBar">
     <span class="link-action-label" id="linkActionLabel"></span>
     <button class="link-action-go" id="linkActionGoBtn" type="button">Перейти</button>
+  </div>
+
+  <section class="image-insert-panel" id="imageInsertPanel" role="dialog" aria-label="Вставка изображения" hidden>
+    <div class="image-insert-row">
+      <input id="imageUrlInput" type="url" placeholder="https://example.com/image.jpg" aria-label="Ссылка на изображение" />
+      <button class="tool-btn" id="insertImageConfirmBtn" type="button">Вставить</button>
+    </div>
+    <div class="image-preview-wrap">
+      <img id="imagePreview" alt="Предпросмотр изображения" hidden />
+      <span class="image-preview-status" id="imagePreviewStatus" aria-live="polite"></span>
+    </div>
+  </section>
+
+  <div class="image-lightbox" id="imageLightbox" role="dialog" aria-modal="true" aria-label="Изображение в полном размере" hidden>
+    <button type="button" id="imageLightboxClose" aria-label="Закрыть">&times;</button>
+    <img id="imageLightboxImage" alt="Изображение в полном размере" />
   </div>
 
   <!-- Выпадающий список автоподсказки при вводе @ -->

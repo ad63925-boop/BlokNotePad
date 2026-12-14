@@ -4,6 +4,7 @@
       const LAST_SAVED_KEY = `${STORAGE_KEY}_last_saved`;
       const CHANGE_HISTORY_KEY = `${STORAGE_KEY}_change_history`;
       const BACKUP_HISTORY_KEY = `${STORAGE_KEY}_backup_history`;
+      const DOCUMENTS_CHANGED_KEY = `${STORAGE_KEY}_documents_changed`;
       const AUTOSAVE_DELAY_MS = 10000;
       const BACKUP_REMINDER_DELAY_MS = 5 * 60 * 1000;
       const BACKUP_REMINDER_LATER_MS = 3 * 60 * 1000;
@@ -33,6 +34,15 @@
       const manualSaveBtn = document.getElementById('manualSaveBtn');
       const insertAnchorBtn = document.getElementById('insertAnchorBtn');
       const insertTopicBtn = document.getElementById('insertTopicBtn');
+      const insertImageBtn = document.getElementById('insertImageBtn');
+      const imageInsertPanel = document.getElementById('imageInsertPanel');
+      const imageUrlInput = document.getElementById('imageUrlInput');
+      const insertImageConfirmBtn = document.getElementById('insertImageConfirmBtn');
+      const imagePreview = document.getElementById('imagePreview');
+      const imagePreviewStatus = document.getElementById('imagePreviewStatus');
+      const imageLightbox = document.getElementById('imageLightbox');
+      const imageLightboxImage = document.getElementById('imageLightboxImage');
+      const imageLightboxClose = document.getElementById('imageLightboxClose');
       const themeToggleBtn = document.getElementById('themeToggleBtn');
       const themeIcon = document.getElementById('themeIcon');
       const settingsToggleBtn = document.getElementById('settingsToggleBtn');
@@ -137,6 +147,8 @@
       let currentSearchMatchIndex = 0;
       let locationSaveTimer = null;
       let renderedTabId = null;
+      let documentsChangedSinceBackup = false;
+      let imageInsertionRange = null;
 
       function generateId() {
         return 'tab_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
@@ -164,6 +176,9 @@
               bg: typeof format.bg === 'string' ? format.bg : null
             })) : [],
           anchors: tab.anchors && typeof tab.anchors === 'object' ? tab.anchors : {},
+          images: Array.isArray(tab.images) ? tab.images
+            .filter(image => image && typeof image.id === 'string' && typeof image.url === 'string')
+            .map(image => ({ id: image.id, url: image.url })) : [],
           labelIds: Array.isArray(tab.labelIds) ? tab.labelIds.filter(id => typeof id === 'string') : [],
           createdAt: tab.createdAt || new Date().toISOString(),
           updatedAt: tab.updatedAt || tab.createdAt || new Date().toISOString(),
@@ -266,6 +281,7 @@
       // Загрузка состояния из localStorage с защитой от ошибок
       function loadState() {
         try {
+          documentsChangedSinceBackup = localStorage.getItem(DOCUMENTS_CHANGED_KEY) === 'true';
           const raw = localStorage.getItem(STORAGE_KEY);
           if (raw) {
             const parsed = JSON.parse(raw);
@@ -415,6 +431,12 @@
       // Пометка изменений и запуск 10-секундного таймера автосохранения
       function markDirty() {
         hasUnsavedChanges = true;
+        documentsChangedSinceBackup = true;
+        try {
+          localStorage.setItem(DOCUMENTS_CHANGED_KEY, 'true');
+        } catch (err) {
+          console.error('Ошибка сохранения флага изменений документов:', err);
+        }
         lastChangedTabId = state.activeTabId;
         const activeTab = getActiveTab();
         if (activeTab) activeTab.updatedAt = new Date().toISOString();
@@ -444,6 +466,7 @@
         backupReminder.hidden = true;
         backupReminderBackdrop.hidden = true;
         backupReminderTimer = setTimeout(() => {
+          if (!documentsChangedSinceBackup) return;
           backupReminder.hidden = false;
           backupReminderBackdrop.hidden = false;
           backupReminderOkBtn.focus();
@@ -457,6 +480,12 @@
         const jsonStr = JSON.stringify(state, null, 2);
         downloadFile(`bloknot_${dateTag}.json`, jsonStr, 'application/json;charset=utf-8');
         addBackupHistory('Экспорт JSON', `${state.tabs.length} вкладок`);
+        documentsChangedSinceBackup = false;
+        try {
+          localStorage.setItem(DOCUMENTS_CHANGED_KEY, 'false');
+        } catch (err) {
+          console.error('Ошибка сброса флага изменений документов:', err);
+        }
       }
 
       function applyTheme(theme) {
@@ -802,6 +831,19 @@
         const anchors = getAnchorLookup(tab);
         const urlPattern = 'https?:\\/\\/[^\\s<>"\'()]+|www\\.[^\\s<>"\'()]+';
         const ranges = [];
+        const imagePattern = /\[\[image:([a-zA-Z0-9_-]+)\]\]/g;
+        let imageMatch;
+        while ((imageMatch = imagePattern.exec(text)) !== null) {
+          const image = (tab.images || []).find(item => item.id === imageMatch[1]);
+          if (image) {
+            ranges.push({
+              start: imageMatch.index,
+              end: imagePattern.lastIndex,
+              classes: ['inserted-image-marker'],
+              image
+            });
+          }
+        }
         const urls = new RegExp(urlPattern, 'gi');
         let match;
         while ((match = urls.exec(text)) !== null) {
@@ -843,6 +885,12 @@
           const start = sorted[index];
           const end = sorted[index + 1];
           if (end <= start) continue;
+          const imageRange = ranges.find(range => range.image && range.start === start && range.end === end);
+          if (imageRange) {
+            const safeUrl = escapeAttribute(imageRange.image.url);
+            resultHtml += `<span class="inserted-image-row"><img src="${safeUrl}" alt="Вставленное изображение" data-full-image="${safeUrl}" /></span>`;
+            continue;
+          }
           const classes = new Set();
           let style = '';
           ranges.filter(range => range.start <= start && range.end >= end)
@@ -1413,6 +1461,7 @@
         const target = state.tabs.find(t => t.id === tabId);
         if (!target) return;
         saveEditorLocation();
+        if (!imageInsertPanel.hidden) closeImageInsertPanel();
         if (options.addHistory !== false) recordTabVisit(target.id);
 
         settingsOpen = false;
@@ -1833,6 +1882,149 @@
         }
       });
 
+      function saveImageInsertionRange() {
+        const tab = getActiveTab();
+        if (!tab) return;
+        const start = Math.min(editorTextarea.selectionStart || 0, tab.content.length);
+        const end = Math.min(editorTextarea.selectionEnd || start, tab.content.length);
+        imageInsertionRange = { tabId: tab.id, start, end };
+      }
+
+      function isValidImageUrl(url) {
+        try {
+          const parsed = new URL(url, window.location.href);
+          return parsed.protocol === 'http:' || parsed.protocol === 'https:' || parsed.protocol === 'data:image/';
+        } catch (err) {
+          return false;
+        }
+      }
+
+      function updateImagePreview() {
+        const url = imageUrlInput.value.trim();
+        imagePreview.hidden = true;
+        imagePreview.removeAttribute('src');
+        insertImageConfirmBtn.disabled = true;
+        if (!url) {
+          imagePreviewStatus.textContent = '';
+          imagePreviewStatus.className = 'image-preview-status';
+          return;
+        }
+        if (!isValidImageUrl(url)) {
+          imagePreviewStatus.textContent = 'Введите корректную ссылку http(s)';
+          imagePreviewStatus.className = 'image-preview-status error';
+          return;
+        }
+        imagePreviewStatus.textContent = 'Проверка изображения...';
+        imagePreviewStatus.className = 'image-preview-status';
+        const tester = new Image();
+        tester.onload = () => {
+          if (imageUrlInput.value.trim() !== url) return;
+          imagePreview.src = url;
+          imagePreview.hidden = false;
+          imagePreviewStatus.textContent = 'Изображение загружено';
+          imagePreviewStatus.className = 'image-preview-status';
+          insertImageConfirmBtn.disabled = false;
+        };
+        tester.onerror = () => {
+          if (imageUrlInput.value.trim() !== url) return;
+          imagePreview.hidden = true;
+          imagePreviewStatus.textContent = 'Не удалось загрузить изображение';
+          imagePreviewStatus.className = 'image-preview-status error';
+          insertImageConfirmBtn.disabled = true;
+        };
+        tester.src = url;
+      }
+
+      function openImageInsertPanel() {
+        saveImageInsertionRange();
+        bubbleToolbar.hidden = true;
+        imageUrlInput.value = '';
+        imagePreview.hidden = true;
+        imagePreview.removeAttribute('src');
+        imagePreviewStatus.textContent = '';
+        insertImageConfirmBtn.disabled = true;
+        imageInsertPanel.hidden = false;
+        requestAnimationFrame(() => imageUrlInput.focus());
+      }
+
+      function closeImageInsertPanel() {
+        imageInsertPanel.hidden = true;
+        imageUrlInput.value = '';
+        imagePreview.hidden = true;
+        imagePreview.removeAttribute('src');
+      }
+
+      function insertImageFromUrl() {
+        if (insertImageConfirmBtn.disabled) return;
+        const url = imageUrlInput.value.trim();
+        if (!imageInsertionRange || !isValidImageUrl(url)) return;
+        const tab = state.tabs.find(item => item.id === imageInsertionRange.tabId);
+        if (!tab) return;
+
+        const oldContent = tab.content;
+        const start = Math.min(imageInsertionRange.start, oldContent.length);
+        const end = Math.min(imageInsertionRange.end, oldContent.length);
+        const id = 'img_' + generateId();
+        const marker = `[[image:${id}]]`;
+        const prefix = start > 0 && oldContent[start - 1] !== '\n' ? '\n' : '';
+        const suffix = end < oldContent.length && oldContent[end] !== '\n' ? '\n' : '';
+        const nextContent = oldContent.slice(0, start) + prefix + marker + suffix + oldContent.slice(end);
+
+        tab.images = Array.isArray(tab.images) ? tab.images : [];
+        tab.images.push({ id, url });
+        updateBookmarksAfterEdit(tab, oldContent, nextContent);
+        updateFormatsAfterEdit(tab, oldContent, nextContent);
+        tab.content = nextContent;
+
+        if (state.activeTabId === tab.id) {
+          editorTextarea.value = nextContent;
+          const cursorPosition = start + prefix.length + marker.length;
+          editorTextarea.setSelectionRange(cursorPosition, cursorPosition);
+          renderHighlightedContent();
+          updateCurrentLineHighlight();
+          refreshTabSearch();
+          renderTabNavigator();
+          editorTextarea.focus();
+          saveEditorLocation();
+        }
+        closeImageInsertPanel();
+        markDirty();
+        renderSidebarTabs();
+      }
+
+      insertImageBtn.addEventListener('pointerdown', saveImageInsertionRange);
+      insertImageBtn.addEventListener('click', openImageInsertPanel);
+      imageUrlInput.addEventListener('input', updateImagePreview);
+      imageUrlInput.addEventListener('paste', () => setTimeout(updateImagePreview, 0));
+      imageUrlInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          insertImageFromUrl();
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          closeImageInsertPanel();
+          editorTextarea.focus();
+        }
+      });
+      insertImageConfirmBtn.addEventListener('click', insertImageFromUrl);
+      editorBackdrop.addEventListener('click', event => {
+        const image = event.target.closest('[data-full-image]');
+        if (!image) return;
+        imageLightboxImage.src = image.dataset.fullImage;
+        imageLightbox.hidden = false;
+      });
+      editorBackdrop.addEventListener('load', () => syncEditorHeight(), true);
+      imageLightboxClose.addEventListener('click', () => {
+        imageLightbox.hidden = true;
+        imageLightboxImage.removeAttribute('src');
+      });
+      imageLightbox.addEventListener('click', event => {
+        if (event.target === imageLightbox) {
+          imageLightbox.hidden = true;
+          imageLightboxImage.removeAttribute('src');
+        }
+      });
+
       // Обработчики редактора
       editorTextarea.addEventListener('input', () => {
         const activeTab = getActiveTab();
@@ -1855,6 +2047,8 @@
           updateFormatsAfterEdit(activeTab, previousContent, editorTextarea.value);
         }
         activeTab.content = editorTextarea.value;
+        const remainingImageIds = new Set(Array.from(editorTextarea.value.matchAll(/\[\[image:([a-zA-Z0-9_-]+)\]\]/g), match => match[1]));
+        activeTab.images = (activeTab.images || []).filter(image => remainingImageIds.has(image.id));
         renderHighlightedContent();
         updateCurrentLineHighlight();
         refreshTabSearch();
