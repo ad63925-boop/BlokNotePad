@@ -242,14 +242,26 @@
   <!-- Всплывающая панель форматирования выделенного текста -->
   <div class="bubble-toolbar" id="bubbleToolbar" role="toolbar" aria-label="Форматирование текста" hidden>
     <div class="bubble-toolbar-row">
+      <button type="button" class="bubble-tool bubble-clear" data-format="clear" title="Очистить стиль">
+        <i class="fa-solid fa-text-slash"></i>
+      </button>
       <button type="button" class="bubble-tool bubble-format-bold" data-format="bold" title="Жирный (Ctrl+B)"><b>B</b></button>
       <button type="button" class="bubble-tool bubble-format-italic" data-format="italic" title="Курсив (Ctrl+I)"><i>I</i></button>
       <button type="button" class="bubble-tool bubble-format-underline" data-format="underline" title="Подчёркнутый (Ctrl+U)"><u>U</u></button>
       <button type="button" class="bubble-tool" data-format="strike" title="Зачёркнутый"><s>S</s></button>
-      <button type="button" class="bubble-tool bubble-code" data-format="code" title="Встроенный код">&lt;/&gt;</button>
-      <button type="button" class="bubble-tool bubble-clear" data-format="clear" title="Очистить стиль">
-        <i class="fa-solid fa-text-slash"></i>
-      </button>
+    </div>
+    <div class="bubble-toolbar-row bubble-font-controls" aria-label="Размер и семейство шрифта">
+      <button type="button" class="bubble-tool" id="decreaseFontSizeBtn" title="Уменьшить размер шрифта">A−</button>
+      <input type="number" id="selectedFontSizeInput" class="bubble-font-size" min="8" max="72" step="1" value="15" title="Размер шрифта" aria-label="Размер шрифта" />
+      <button type="button" class="bubble-tool" id="increaseFontSizeBtn" title="Увеличить размер шрифта">A+</button>
+      <select id="selectedFontFamilySelect" class="bubble-font-family" title="Шрифт" aria-label="Шрифт">
+        <option value="">Шрифт</option>
+        <option value="Arial, sans-serif">Arial</option>
+        <option value="Georgia, serif">Georgia</option>
+        <option value="Verdana, sans-serif">Verdana</option>
+        <option value="Times New Roman, serif">Times New Roman</option>
+        <option value="Courier New, monospace">Courier New</option>
+      </select>
     </div>
     <div class="bubble-toolbar-row bubble-colors" aria-label="Цвет текста">
       <button type="button" class="bubble-color bubble-color-reset" data-color="reset" title="Сбросить цвет текста">A×</button>

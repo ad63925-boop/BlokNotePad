@@ -1250,7 +1250,7 @@
       flex-direction: column;
       gap: 4px;
       left: 50%;
-      top: 50%;
+      top: 40%;
       transform: translate(-50%, -50%);
       width: max-content;
       max-width: calc(100vw - 16px);
@@ -1262,7 +1262,7 @@
       box-shadow: var(--shadow-popup);
       opacity: 1;
       transition: opacity 0.16s ease, transform 0.16s ease;
-      height: 100px;
+      height: auto;
     }
     .bubble-toolbar[hidden] { display: none; }
     .bubble-toolbar-row {
@@ -1290,7 +1290,28 @@
       border-color: var(--accent);
       background: var(--bg-tab-hover);
     }
-    .bubble-code { width: 38px; font-family: Consolas, "Courier New", monospace; }
+    .bubble-font-controls { align-items: center; }
+    .bubble-font-size {
+      width: 52px;
+      height: 27px;
+      padding: 2px 4px;
+      border: 1px solid var(--border-color);
+      border-radius: 5px;
+      background: var(--bg-editor);
+      color: var(--text-main);
+      font-size: 12px;
+    }
+    .bubble-font-family {
+      max-width: 90px;
+      height: 27px;
+      padding: 2px 24px 2px 6px;
+      border: 1px solid var(--border-color);
+      border-radius: 5px;
+      background: var(--bg-editor);
+      color: var(--text-main);
+      font-size: 12px;
+      cursor: pointer;
+    }
     .bubble-clear { width: 31px; color: var(--link-anchor-broken-text); }
     .bubble-mark, .bubble-mark-reset { width: 27px; border: 1px solid var(--border-light); }
     .bubble-mark-reset, .bubble-color-reset {
