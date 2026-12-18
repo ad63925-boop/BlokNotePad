@@ -473,12 +473,48 @@
         }, delay);
       }
 
+      function createNotebookFilenameSlug(title) {
+        const transliteration = {
+          а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e',
+          ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm',
+          н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u',
+          ф: 'f', х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'shch',
+          ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya'
+        };
+
+        const transliterated = String(title || '')
+          .toLowerCase()
+          .split('')
+          .map(char => Object.prototype.hasOwnProperty.call(transliteration, char)
+            ? transliteration[char]
+            : char)
+          .join('');
+
+        const slug = transliterated
+          .replace(/[\\/:*?"<>|\s]/g, '_')
+          .replace(/_+/g, '_')
+          .replace(/^_+|_+$/g, '');
+
+        return slug || 'bloknot';
+      }
+
       function downloadJsonBackup() {
         const now = new Date();
         const pad = value => String(value).padStart(2, '0');
         const dateTag = `${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${String(now.getFullYear()).slice(-2)}_${pad(now.getHours())}-${pad(now.getMinutes())}`;
+        const notebookTitle = String(notebookTitleInput.value || state.notebookTitle || '').trim();
+
+        if (notebookTitle) {
+          state.notebookTitle = notebookTitle;
+          notebookTitleInput.value = notebookTitle;
+          document.title = `${notebookTitle} — Многовкладочный редактор`;
+        }
+
+        const filenamePrefix = notebookTitle.toLowerCase() === 'блокнот'
+          ? 'bloknot'
+          : createNotebookFilenameSlug(notebookTitle);
         const jsonStr = JSON.stringify(state, null, 2);
-        downloadFile(`bloknot_${dateTag}.json`, jsonStr, 'application/json;charset=utf-8');
+        downloadFile(`${filenamePrefix}_${dateTag}.json`, jsonStr, 'application/json;charset=utf-8');
         addBackupHistory('Экспорт JSON', `${state.tabs.length} вкладок`);
         documentsChangedSinceBackup = false;
         try {
