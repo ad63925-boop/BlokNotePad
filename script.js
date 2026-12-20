@@ -5,6 +5,7 @@
       const CHANGE_HISTORY_KEY = `${STORAGE_KEY}_change_history`;
       const BACKUP_HISTORY_KEY = `${STORAGE_KEY}_backup_history`;
       const DOCUMENTS_CHANGED_KEY = `${STORAGE_KEY}_documents_changed`;
+      const DICTIONARY_KEY = `${STORAGE_KEY}_dictionary`;
       const AUTOSAVE_DELAY_MS = 10000;
       const BACKUP_REMINDER_DELAY_MS = 5 * 60 * 1000;
       const BACKUP_REMINDER_LATER_MS = 3 * 60 * 1000;
@@ -61,6 +62,14 @@
       const backupHistoryList = document.getElementById('backupHistoryList');
       const clearChangeHistoryBtn = document.getElementById('clearChangeHistoryBtn');
       const clearBackupHistoryBtn = document.getElementById('clearBackupHistoryBtn');
+      const dictionaryWordsInput = document.getElementById('dictionaryWordsInput');
+      const saveDictionaryWordsBtn = document.getElementById('saveDictionaryWordsBtn');
+      const clearDictionaryWordsBtn = document.getElementById('clearDictionaryWordsBtn');
+      const dictionaryStatus = document.getElementById('dictionaryStatus');
+      const dictionaryCount = document.getElementById('dictionaryCount');
+      const toggleDictionaryListBtn = document.getElementById('toggleDictionaryListBtn');
+      const dictionaryWordsList = document.getElementById('dictionaryWordsList');
+      const suggestionPanel = document.getElementById('suggestionPanel');
 
       const editorWrapper = document.getElementById('editorWrapper');
       const editorStage = document.getElementById('editorStage');
@@ -125,7 +134,10 @@
         navigationHistory: [],
         navigationIndex: -1,
         changeHistory: [],
-        backupHistory: []
+        backupHistory: [],
+        dictionary: [],
+        customWords: [],
+        removedWords: []
       };
 
       let hasUnsavedChanges = false;
@@ -155,6 +167,20 @@
       let imageInsertionRange = null;
       let bubbleSelectionStart = 0;
       let bubbleSelectionEnd = 0;
+      let suggestionMatches = [];
+      let suggestionContext = null;
+
+      const BASE_DICTIONARY_WORDS = [
+        'привет', 'приём', 'пример', 'принтер', 'программа', 'проект', 'работа',
+        'работать', 'разница', 'разработка', 'решение', 'слово', 'список',
+        'спасибо', 'сегодня', 'сайт', 'ссылка', 'текст', 'тема', 'телефон',
+        'вопрос', 'встреча', 'время', 'документ', 'история', 'календарь',
+        'клиент', 'команда', 'компьютер', 'магазин', 'минута', 'настройка',
+        'новый', 'номер', 'обзор', 'описание', 'панель', 'папка', 'пароль',
+        'письмо', 'план', 'пользователь', 'правило', 'результат', 'редактор',
+        'сервис', 'страница', 'таблица', 'файл', 'функция', 'чат',
+        'hello', 'world', 'window', 'welcome', 'work', 'today', 'time'
+      ];
 
       function generateId() {
         return 'tab_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
@@ -295,6 +321,19 @@
       }
 
       // Загрузка состояния из localStorage с защитой от ошибок
+      function normalizeWordArray(words) {
+        if (!Array.isArray(words)) return [];
+        const unique = new Map();
+        words.forEach(word => {
+          if (typeof word !== 'string') return;
+          const trimmed = word.trim();
+          if (!trimmed) return;
+          const key = trimmed.toLocaleLowerCase();
+          if (!unique.has(key)) unique.set(key, trimmed);
+        });
+        return Array.from(unique.values());
+      }
+
       function loadState() {
         try {
           documentsChangedSinceBackup = localStorage.getItem(DOCUMENTS_CHANGED_KEY) === 'true';
@@ -317,6 +356,9 @@
               state.labelDisplayLimit = Number.isInteger(parsed.labelDisplayLimit)
                 ? Math.max(0, Math.min(20, parsed.labelDisplayLimit))
                 : 2;
+              state.dictionary = normalizeWordArray(parsed.dictionary);
+              state.customWords = normalizeWordArray(parsed.customWords);
+              state.removedWords = normalizeWordArray(parsed.removedWords).map(word => word.toLocaleLowerCase());
               state.sidebarCollapsed = parsed.sidebarCollapsed === true;
               state.navigationHistory = Array.isArray(parsed.navigationHistory)
                 ? parsed.navigationHistory.filter(id => state.tabs.some(tab => tab.id === id))
@@ -324,6 +366,9 @@
               state.navigationIndex = Number.isInteger(parsed.navigationIndex)
                 ? Math.min(parsed.navigationIndex, state.navigationHistory.length - 1)
                 : -1;
+              state.dictionary = normalizeWordArray(parsed.dictionary);
+              state.customWords = normalizeWordArray(parsed.customWords);
+              state.removedWords = normalizeWordArray(parsed.removedWords).map(word => word.toLocaleLowerCase());
               state.activeTabId = state.tabs.some(t => t.id === parsed.activeTabId)
                 ? parsed.activeTabId
                 : state.tabs[0].id;
@@ -348,7 +393,10 @@
           labelDisplayLimit: 2,
           sidebarCollapsed: false,
           navigationHistory: [firstId],
-          navigationIndex: 0
+          navigationIndex: 0,
+          dictionary: [],
+          customWords: [],
+          removedWords: []
         };
         persistToStorage(true);
       }
@@ -409,7 +457,15 @@
       // Сохранение в localStorage (по кнопке, по Ctrl+S или по 10-секундному таймеру)
       function persistToStorage(silent = false, reason = 'Сохранено') {
         try {
+          state.dictionary = normalizeWordArray([...(state.dictionary || []), ...getWordsFromNotebookText()]);
+          state.customWords = normalizeWordArray(state.customWords);
+          state.removedWords = normalizeWordArray(state.removedWords).map(word => word.toLocaleLowerCase());
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          localStorage.setItem(DICTIONARY_KEY, JSON.stringify({
+            dictionary: state.dictionary,
+            customWords: state.customWords,
+            removedWords: state.removedWords
+          }));
           const savedTab = state.tabs.find(tab => tab.id === lastChangedTabId) || getActiveTab();
           localStorage.setItem(LAST_SAVED_KEY, JSON.stringify({
             title: state.notebookTitle || (savedTab ? savedTab.title : 'Блокнот'),
@@ -563,6 +619,283 @@
 
       function escapeRegExp(str) {
         return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      }
+
+      function mergeDictionaryFromStorage() {
+        try {
+          const stored = JSON.parse(localStorage.getItem(DICTIONARY_KEY) || 'null');
+          if (stored) {
+            state.dictionary = normalizeWordArray([...(state.dictionary || []), ...normalizeWordArray(stored.dictionary)]);
+            state.customWords = normalizeWordArray([...(state.customWords || []), ...normalizeWordArray(stored.customWords)]);
+            state.removedWords = normalizeWordArray([...(state.removedWords || []), ...normalizeWordArray(stored.removedWords)])
+              .map(word => word.toLocaleLowerCase());
+          }
+        } catch (err) {
+          console.error('Ошибка чтения словаря подсказок:', err);
+        }
+      }
+
+      function getWordsFromNotebookText() {
+        const words = [];
+        (state.tabs || []).forEach(tab => {
+          if (typeof tab.content === 'string') {
+            const found = tab.content.match(/[\p{L}\p{N}_]+/gu) || [];
+            words.push(...found);
+          }
+        });
+        return words;
+      }
+
+      function getAllDictionaryWords() {
+        const removed = new Set((state.removedWords || []).map(word => word.toLocaleLowerCase()));
+        const candidates = [
+          ...BASE_DICTIONARY_WORDS,
+          ...getWordsFromNotebookText(),
+          ...(state.dictionary || []),
+          ...(state.customWords || [])
+        ];
+        const unique = new Map();
+        candidates.forEach(word => {
+          if (typeof word !== 'string') return;
+          const trimmed = word.trim();
+          if (!trimmed || removed.has(trimmed.toLocaleLowerCase())) return;
+          const key = trimmed.toLocaleLowerCase();
+          if (!unique.has(key)) unique.set(key, trimmed);
+        });
+        return Array.from(unique.values());
+      }
+
+      function updateDictionaryCount() {
+        dictionaryCount.textContent = `Количество слов в словаре: ${getAllDictionaryWords().length}`;
+      }
+
+      function renderDictionaryWordsList() {
+        dictionaryWordsList.innerHTML = '';
+        const words = getAllDictionaryWords()
+          .slice()
+          .sort((a, b) => a.localeCompare(b, 'ru', { sensitivity: 'base' }));
+
+        if (!words.length) {
+          const empty = document.createElement('div');
+          empty.className = 'dictionary-status';
+          empty.textContent = 'Словарь пуст';
+          dictionaryWordsList.appendChild(empty);
+          return;
+        }
+
+        words.forEach(word => {
+          const row = document.createElement('div');
+          row.className = 'dictionary-word-row';
+
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.className = 'dictionary-word-input';
+          input.value = word;
+          input.setAttribute('aria-label', `Исправить слово ${word}`);
+          input.dataset.originalWord = word;
+
+          input.addEventListener('change', () => {
+            const original = input.dataset.originalWord;
+            const replacement = input.value.trim();
+            if (!replacement) {
+              input.value = original;
+              dictionaryStatus.textContent = 'Слово не может быть пустым';
+              return;
+            }
+            if (replacement.toLocaleLowerCase() === original.toLocaleLowerCase()) {
+              input.value = original;
+              return;
+            }
+
+            const replacementKey = replacement.toLocaleLowerCase();
+            const hasDuplicate = getAllDictionaryWords().some(item =>
+              item.toLocaleLowerCase() === replacementKey &&
+              item.toLocaleLowerCase() !== original.toLocaleLowerCase()
+            );
+            if (hasDuplicate) {
+              input.value = original;
+              dictionaryStatus.textContent = `Слово «${replacement}» уже есть в словаре`;
+              return;
+            }
+
+            const originalKey = original.toLocaleLowerCase();
+            state.customWords = (state.customWords || []).filter(item => item.toLocaleLowerCase() !== originalKey);
+            state.dictionary = (state.dictionary || []).filter(item => item.toLocaleLowerCase() !== originalKey);
+            state.customWords = normalizeWordArray([...(state.customWords || []), replacement]);
+            state.dictionary = normalizeWordArray([...(state.dictionary || []), replacement]);
+            state.removedWords = normalizeWordArray([...(state.removedWords || []), originalKey])
+              .map(item => item.toLocaleLowerCase())
+              .filter(item => item !== replacementKey);
+            persistToStorage(true, 'Слово в словаре исправлено');
+            dictionaryStatus.textContent = `Слово исправлено: «${original}» → «${replacement}»`;
+            updateDictionaryCount();
+            renderDictionaryWordsList();
+            updateSuggestionPanel();
+          });
+
+          const deleteButton = document.createElement('button');
+          deleteButton.type = 'button';
+          deleteButton.className = 'dictionary-word-delete';
+          deleteButton.title = `Удалить слово «${word}»`;
+          deleteButton.setAttribute('aria-label', deleteButton.title);
+          deleteButton.innerHTML = '🗑️';
+          deleteButton.addEventListener('click', () => {
+            if (!window.confirm(`Удалить слово «${word}» из словаря?`)) return;
+            const key = word.toLocaleLowerCase();
+            state.customWords = (state.customWords || []).filter(item => item.toLocaleLowerCase() !== key);
+            state.dictionary = (state.dictionary || []).filter(item => item.toLocaleLowerCase() !== key);
+            state.removedWords = normalizeWordArray([...(state.removedWords || []), key])
+              .map(item => item.toLocaleLowerCase());
+            persistToStorage(true, 'Слово удалено из словаря');
+            dictionaryStatus.textContent = `Слово «${word}» удалено`;
+            updateDictionaryCount();
+            renderDictionaryWordsList();
+            updateSuggestionPanel();
+          });
+
+          row.append(input, deleteButton);
+          dictionaryWordsList.appendChild(row);
+        });
+      }
+
+      function getSuggestionContext() {
+        if (!editorTextarea || settingsOpen || editorTextarea.selectionStart !== editorTextarea.selectionEnd) return null;
+        const position = editorTextarea.selectionStart || 0;
+        const before = editorTextarea.value.slice(0, position);
+        const match = before.match(/[\p{L}\p{N}_]+$/u);
+        if (!match) return null;
+        const query = match[0];
+        if (query.length < 2) return null;
+        return { query, start: position - query.length, end: position };
+      }
+
+      function applyPreservedCase(candidate, currentWord) {
+        if (!candidate || !currentWord) return candidate;
+        if (/^\p{Lu}/u.test(currentWord) && /^\p{Ll}/u.test(candidate)) {
+          return candidate.charAt(0).toLocaleUpperCase() + candidate.slice(1);
+        }
+        return candidate;
+      }
+
+      function getTextareaCaretPosition() {
+        const textareaRect = editorTextarea.getBoundingClientRect();
+        const styles = window.getComputedStyle(editorTextarea);
+        const mirror = document.createElement('div');
+        mirror.style.position = 'fixed';
+        mirror.style.visibility = 'hidden';
+        mirror.style.whiteSpace = 'pre-wrap';
+        mirror.style.wordWrap = 'break-word';
+        mirror.style.overflowWrap = 'break-word';
+        mirror.style.font = styles.font;
+        mirror.style.lineHeight = styles.lineHeight;
+        mirror.style.letterSpacing = styles.letterSpacing;
+        mirror.style.padding = styles.padding;
+        mirror.style.border = styles.border;
+        mirror.style.width = `${editorTextarea.clientWidth}px`;
+        mirror.style.left = `${textareaRect.left}px`;
+        mirror.style.top = `${textareaRect.top}px`;
+        document.body.appendChild(mirror);
+
+        const textBeforeCaret = editorTextarea.value.slice(0, editorTextarea.selectionStart);
+        mirror.textContent = textBeforeCaret;
+        const marker = document.createElement('span');
+        marker.textContent = '|';
+        mirror.appendChild(marker);
+        const markerRect = marker.getBoundingClientRect();
+        mirror.remove();
+
+        return {
+          left: Math.max(8, Math.min(window.innerWidth - 8, markerRect.left)),
+          top: markerRect.top
+        };
+      }
+
+      function hideSuggestionPanel() {
+        suggestionMatches = [];
+        suggestionContext = null;
+        suggestionPanel.hidden = true;
+        suggestionPanel.innerHTML = '';
+      }
+
+      function applySuggestion(word) {
+        if (!suggestionContext || !word) return;
+        const currentWord = editorTextarea.value.slice(suggestionContext.start, suggestionContext.end);
+        const replacement = applyPreservedCase(word, currentWord) + ' ';
+        editorTextarea.setRangeText(replacement, suggestionContext.start, suggestionContext.end, 'end');
+        editorTextarea.dispatchEvent(new Event('input', { bubbles: true }));
+        editorTextarea.focus();
+        hideSuggestionPanel();
+      }
+
+      function removeSuggestionWord(word) {
+        if (!word) return;
+        const key = word.toLocaleLowerCase();
+        state.customWords = (state.customWords || []).filter(item => item.toLocaleLowerCase() !== key);
+        state.dictionary = (state.dictionary || []).filter(item => item.toLocaleLowerCase() !== key);
+        state.removedWords = normalizeWordArray([...(state.removedWords || []), key])
+          .map(item => item.toLocaleLowerCase());
+        persistToStorage(true, 'Слово удалено из подсказок');
+        updateSuggestionPanel();
+      }
+
+      function updateSuggestionPanel() {
+        if (settingsOpen) {
+          hideSuggestionPanel();
+          return;
+        }
+        const context = getSuggestionContext();
+        if (!context) {
+          hideSuggestionPanel();
+          return;
+        }
+        const query = context.query.toLocaleLowerCase();
+        suggestionMatches = getAllDictionaryWords()
+          .filter(word => word.toLocaleLowerCase().startsWith(query))
+          .sort((a, b) => a.toLocaleLowerCase().localeCompare(b.toLocaleLowerCase(), 'ru'))
+          .slice(0, 3);
+        if (!suggestionMatches.length) {
+          hideSuggestionPanel();
+          return;
+        }
+
+        suggestionContext = context;
+        suggestionPanel.innerHTML = '';
+        suggestionMatches.forEach((word, index) => {
+          const item = document.createElement('div');
+          item.className = 'suggestion-item';
+          item.setAttribute('role', 'option');
+
+          const wordButton = document.createElement('button');
+          wordButton.type = 'button';
+          wordButton.className = 'suggestion-word-btn';
+          wordButton.title = `Подставить (${index + 1})`;
+          wordButton.textContent = `${index + 1}. ${applyPreservedCase(word, context.query)}`;
+          wordButton.addEventListener('mousedown', event => event.preventDefault());
+          wordButton.addEventListener('click', () => applySuggestion(word));
+
+          const deleteButton = document.createElement('button');
+          deleteButton.type = 'button';
+          deleteButton.className = 'suggestion-delete-btn';
+          deleteButton.title = `Удалить слово «${word}» из словаря`;
+          deleteButton.setAttribute('aria-label', deleteButton.title);
+          deleteButton.innerHTML = '<i class="fa-solid fa-trash" aria-hidden="true"></i>';
+          deleteButton.addEventListener('mousedown', event => event.preventDefault());
+          deleteButton.addEventListener('click', () => removeSuggestionWord(word));
+
+          item.append(wordButton, deleteButton);
+          suggestionPanel.appendChild(item);
+        });
+        suggestionPanel.hidden = false;
+
+        const caret = getTextareaCaretPosition();
+        requestAnimationFrame(() => {
+          const panelWidth = suggestionPanel.offsetWidth;
+          const panelHeight = suggestionPanel.offsetHeight;
+          const left = Math.max(8, Math.min(window.innerWidth - panelWidth - 8, caret.left));
+          const top = Math.max(8, caret.top - panelHeight - 5);
+          suggestionPanel.style.left = `${left}px`;
+          suggestionPanel.style.top = `${top}px`;
+        });
       }
 
       function loadHistoryLists() {
@@ -1789,6 +2122,7 @@
       function openSettings() {
         settingsOpen = true;
         settingsPanel.hidden = false;
+        updateDictionaryCount();
         labelDisplayLimitInput.value = String(state.labelDisplayLimit);
         editorStage.hidden = true;
         document.querySelector('.editor-jump-controls').hidden = true;
@@ -2130,6 +2464,7 @@
           updateFormatsAfterEdit(activeTab, previousContent, editorTextarea.value);
         }
         activeTab.content = editorTextarea.value;
+        updateDictionaryCount();
         const remainingImageIds = new Set(Array.from(editorTextarea.value.matchAll(/\[\[image:([a-zA-Z0-9_-]+)\]\]/g), match => match[1]));
         activeTab.images = (activeTab.images || []).filter(image => remainingImageIds.has(image.id));
         renderHighlightedContent();
@@ -2139,6 +2474,7 @@
         renderTabNavigator();
         handleMentionAutocomplete();
         checkTokenAtCursor();
+        updateSuggestionPanel();
         if (tabFilterInput.value.trim()) {
           renderSidebarTabs();
         }
@@ -2151,6 +2487,7 @@
         saveEditorLocation();
         handleMentionAutocomplete();
         checkTokenAtCursor();
+        updateSuggestionPanel();
       });
 
       editorTextarea.addEventListener('keyup', (e) => {
@@ -2161,6 +2498,7 @@
         updateBookmarkButton();
         saveEditorLocation();
         checkTokenAtCursor();
+        updateSuggestionPanel();
       });
       editorTextarea.addEventListener('select', () => {
         updateBookmarkButton();
@@ -2173,6 +2511,21 @@
       editorTextarea.addEventListener('focus', () => requestAnimationFrame(updateBubbleToolbar));
 
       editorTextarea.addEventListener('keydown', (e) => {
+        if (!e.ctrlKey && !e.metaKey && !e.altKey && suggestionMatches.length) {
+          if (/^[1-3]$/.test(e.key)) {
+            const index = Number(e.key) - 1;
+            if (suggestionMatches[index]) {
+              e.preventDefault();
+              applySuggestion(suggestionMatches[index]);
+              return;
+            }
+          }
+          if (e.key === 'Tab' && suggestionMatches[0]) {
+            e.preventDefault();
+            applySuggestion(suggestionMatches[0]);
+            return;
+          }
+        }
         if (mentionState.active) {
           if (e.key === 'ArrowDown') {
             e.preventDefault();
@@ -2480,6 +2833,66 @@
           replaceCurrentSearchMatch();
         }
       });
+      saveDictionaryWordsBtn.addEventListener('click', () => {
+        if (!window.confirm('Сохранить слова из текстового поля в словарь подсказок?')) return;
+        const raw = dictionaryWordsInput.value || '';
+        const words = raw.split(/[\s,]+/u).map(word => word.trim()).filter(Boolean);
+        const existing = new Set();
+        [...BASE_DICTIONARY_WORDS, ...getWordsFromNotebookText(), ...(state.dictionary || []), ...(state.customWords || [])]
+          .forEach(word => existing.add(word.toLocaleLowerCase()));
+
+        let added = 0;
+        let duplicates = 0;
+        const newWords = [];
+        words.forEach(word => {
+          const key = word.toLocaleLowerCase();
+          if (existing.has(key)) {
+            duplicates++;
+            return;
+          }
+          existing.add(key);
+          newWords.push(word);
+          added++;
+        });
+
+        if (newWords.length) {
+          state.customWords = normalizeWordArray([...(state.customWords || []), ...newWords]);
+          state.dictionary = normalizeWordArray([...(state.dictionary || []), ...newWords]);
+          const addedKeys = new Set(newWords.map(word => word.toLocaleLowerCase()));
+          state.removedWords = (state.removedWords || []).filter(word => !addedKeys.has(word.toLocaleLowerCase()));
+        }
+        persistToStorage(true, 'Словарь подсказок обновлен');
+        dictionaryStatus.textContent = `Добавлено: ${added}; пропущено как дубли: ${duplicates}`;
+        updateDictionaryCount();
+        if (!dictionaryWordsList.hidden) renderDictionaryWordsList();
+        updateSuggestionPanel();
+      });
+      clearDictionaryWordsBtn.addEventListener('click', () => {
+        if (!window.confirm('Очистить весь пользовательский словарь подсказок? Базовый словарь и слова из текста останутся.')) return;
+        state.customWords = [];
+        state.dictionary = [];
+        dictionaryWordsInput.value = '';
+        persistToStorage(true, 'Пользовательский словарь подсказок очищен');
+        dictionaryStatus.textContent = 'Пользовательские слова очищены';
+        updateDictionaryCount();
+        if (!dictionaryWordsList.hidden) renderDictionaryWordsList();
+        updateSuggestionPanel();
+      });
+      toggleDictionaryListBtn.addEventListener('click', () => {
+        const shouldShow = dictionaryWordsList.hidden;
+        if (shouldShow) renderDictionaryWordsList();
+        dictionaryWordsList.hidden = !shouldShow;
+        toggleDictionaryListBtn.setAttribute('aria-expanded', String(shouldShow));
+        toggleDictionaryListBtn.innerHTML = shouldShow
+          ? '<i class="fa-solid fa-list"></i> Скрыть список слов'
+          : '<i class="fa-solid fa-list"></i> Показать список слов';
+        dictionaryStatus.textContent = shouldShow
+          ? `Показан список слов: ${getAllDictionaryWords().length}`
+          : 'Список слов скрыт';
+        if (shouldShow) {
+          requestAnimationFrame(() => dictionaryWordsList.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+        }
+      });
       backupReminderOkBtn.addEventListener('click', () => {
         backupReminder.hidden = true;
         downloadJsonBackup();
@@ -2500,6 +2913,8 @@
       scrollTopBtn.addEventListener('click', () => editorWrapper.scrollTo({ top: 0, behavior: 'smooth' }));
       scrollBottomBtn.addEventListener('click', () => editorWrapper.scrollTo({ top: editorWrapper.scrollHeight, behavior: 'smooth' }));
       editorWrapper.addEventListener('scroll', saveEditorLocation, { passive: true });
+      editorWrapper.addEventListener('scroll', updateSuggestionPanel, { passive: true });
+      window.addEventListener('resize', updateSuggestionPanel);
       clearSearchBtn.addEventListener('click', () => {
         tabFilterInput.value = '';
         renderSidebarTabs();
@@ -2676,6 +3091,7 @@
       editorFontSize = loadEditorFontSize();
       applyEditorFontSize();
       loadState();
+      mergeDictionaryFromStorage();
       loadHistoryLists();
       normalizeTabNumbers();
       syncSidebarState();

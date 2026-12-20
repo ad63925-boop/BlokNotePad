@@ -999,6 +999,128 @@
       font-weight: 600;
     }
 
+    .dictionary-words-input {
+      width: 100%;
+      min-height: 92px;
+      resize: vertical;
+      padding: 8px 10px;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      background: var(--bg-editor);
+      color: var(--text-main);
+      font: inherit;
+    }
+
+    .dictionary-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .dictionary-count {
+      margin: -4px 0 10px;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    .dictionary-status {
+      min-height: 18px;
+      margin-top: 8px;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    .dictionary-words-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 260px;
+      margin-top: 8px;
+      overflow-y: auto;
+    }
+
+    .dictionary-words-list[hidden] {
+      display: none;
+    }
+
+    .dictionary-word-row {
+      display: grid;
+      grid-template-columns: 1fr 32px;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .dictionary-word-input {
+      width: 100%;
+      height: 32px;
+      padding: 5px 8px;
+      border: 1px solid var(--border-color);
+      border-radius: 5px;
+      background: var(--bg-editor);
+      color: var(--text-main);
+    }
+
+    .dictionary-word-delete {
+      width: 32px;
+      height: 32px;
+      border: none;
+      border-radius: 5px;
+      background: #b42318;
+      color: #ffffff;
+      cursor: pointer;
+    }
+
+    .suggestion-panel {
+      position: fixed;
+      z-index: 40;
+      display: flex;
+      gap: 6px;
+      max-width: calc(100vw - 20px);
+      padding: 5px;
+      border: 1px solid var(--border-color);
+      border-radius: 7px;
+      background: var(--bg-header);
+      box-shadow: var(--shadow-popup);
+      transition: opacity 0.12s ease, transform 0.12s ease;
+    }
+
+    .suggestion-panel[hidden] {
+      display: none;
+    }
+
+    .suggestion-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .suggestion-word-btn,
+    .suggestion-delete-btn {
+      height: 30px;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .suggestion-word-btn {
+      padding: 0 10px;
+      background: #4a4a4a;
+      color: #ffffff;
+    }
+
+    html[data-theme="dark"] .suggestion-word-btn {
+      background: #d4d4d4;
+      color: #000000;
+    }
+
+    .suggestion-delete-btn {
+      width: 27px;
+      padding: 0;
+      background: #b42318;
+      color: #ffffff;
+      font-size: 11px;
+    }
+
     .font-size-control,
     .settings-file-actions {
       display: flex;

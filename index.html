@@ -134,6 +134,24 @@
             </div>
             <div id="settingsLabelsList" class="settings-labels-list"></div>
           </section>
+          <section class="settings-group" aria-labelledby="dictionaryLabel">
+            <h2 id="dictionaryLabel">Слова для подсказок</h2>
+            <div id="dictionaryCount" class="dictionary-count" aria-live="polite">Количество слов в словаре: 0</div>
+            <textarea id="dictionaryWordsInput" class="dictionary-words-input" rows="5" placeholder="пример привет, пример&#10;слово"></textarea>
+            <div class="dictionary-actions">
+              <button class="tool-btn" id="saveDictionaryWordsBtn" type="button">
+                <i class="fa-solid fa-plus"></i> Сохранить
+              </button>
+              <button class="tool-btn" id="clearDictionaryWordsBtn" type="button">
+                <i class="fa-solid fa-trash"></i> Очистить словарь
+              </button>
+              <button class="tool-btn" id="toggleDictionaryListBtn" type="button" aria-expanded="false" aria-controls="dictionaryWordsList">
+                <i class="fa-solid fa-list"></i> Показать список слов
+              </button>
+            </div>
+            <div id="dictionaryStatus" class="dictionary-status" aria-live="polite"></div>
+            <div id="dictionaryWordsList" class="dictionary-words-list" hidden></div>
+          </section>
           <section class="settings-group" aria-labelledby="filesLabel">
             <h2 id="filesLabel">Импорт и экспорт</h2>
             <div class="settings-file-actions">
@@ -236,6 +254,8 @@
 
   <!-- Выпадающий список автоподсказки при вводе @ -->
   <div class="mention-popup" id="mentionPopup"></div>
+
+  <div class="suggestion-panel" id="suggestionPanel" role="listbox" aria-label="Подсказки слов" hidden></div>
 
   <input type="date" id="dateTokenPicker" class="date-token-picker" aria-label="Изменить дату" title="Выберите новую дату" />
 
